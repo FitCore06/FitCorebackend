@@ -90,6 +90,12 @@ export class CompleteWorkoutSessionSetDto {
   @IsOptional()
   @IsNumber()
   rpe?: number;
+
+  @ApiPropertyOptional({ description: 'Set duration in seconds (timed exercises)' })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  durationSec?: number;
 }
 
 export class FinishWorkoutSessionDto {

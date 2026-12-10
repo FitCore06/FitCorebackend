@@ -184,6 +184,7 @@ export class WorkoutSessionService {
       targetWeightKg?: number | null;
       rir?: number | null;
       rpe?: number | null;
+      durationSec?: number | null;
       logDate?: string;
     },
   ): Promise<void> {
@@ -220,11 +221,15 @@ export class WorkoutSessionService {
         weightKg,
         rir: input.rir ?? null,
         rpe: input.rpe ?? null,
+        durationSec: input.durationSec ?? null,
       },
       update: {
         weightKg,
         ...(input.rir !== undefined ? { rir: input.rir } : {}),
         ...(input.rpe !== undefined ? { rpe: input.rpe } : {}),
+        ...(input.durationSec !== undefined
+          ? { durationSec: input.durationSec }
+          : {}),
       },
     });
   }
@@ -1014,6 +1019,7 @@ export class WorkoutSessionService {
       targetWeightKg: setRecord.targetWeightKg,
       rir: updated.rir,
       rpe: updated.rpe,
+      durationSec: dto.durationSec,
     });
 
     return updated;

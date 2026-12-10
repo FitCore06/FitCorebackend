@@ -839,14 +839,9 @@ export class FitnessService {
   }
 
   private workoutLogEffortFields(dto: PatchWorkoutSetDto) {
-    const out: {
-      rir?: number | null;
-      rpe?: number | null;
-      durationSec?: number | null;
-    } = {};
+    const out: { rir?: number | null; rpe?: number | null } = {};
     if (dto.rir !== undefined) out.rir = dto.rir;
     if (dto.rpe !== undefined) out.rpe = dto.rpe;
-    if (dto.durationSec !== undefined) out.durationSec = dto.durationSec;
     return out;
   }
 
@@ -881,6 +876,7 @@ export class FitnessService {
       },
       update: {
         weightKg: dto.weightKg ?? null,
+        durationSec: dto.durationSec ?? null,
         ...effort,
       },
     });
@@ -895,6 +891,7 @@ export class FitnessService {
       setEfforts: {},
       progressionByExerciseId: {},
       freezeWeeksBanked: 0,
+      prefs: undefined,
     };
   }
 

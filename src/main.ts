@@ -114,6 +114,43 @@ async function bootstrap() {
   app.use(urlencoded({ extended: true, limit: '10mb' }));
   const config = app.get(ConfigService);
 
+  if (process.env.NODE_ENV !== 'production') {
+    const webOrigin =
+      config.get<string>('WEB_APP_URL')?.trim() || 'http://localhost:3000';
+    expressApp.use((req, res, next) => {
+      if (req.method !== 'GET' && req.method !== 'HEAD') {
+        next();
+        return;
+      }
+      const p = req.path;
+      if (
+        p.startsWith('/api/') ||
+        p === '/docs' ||
+        p.startsWith('/docs/')
+      ) {
+        next();
+        return;
+      }
+      const isWebUi =
+        p.startsWith('/m/') ||
+        p === '/m' ||
+        p === '/login' ||
+        p === '/home' ||
+        p.startsWith('/dashboard') ||
+        p === '/signup' ||
+        p.startsWith('/signup/');
+      if (isWebUi) {
+        res.redirect(302, `${webOrigin}${req.originalUrl}`);
+        return;
+      }
+      if (p === '/' || p === '') {
+        res.redirect(302, `${webOrigin}/`);
+        return;
+      }
+      next();
+    });
+  }
+
   app.setGlobalPrefix('api/v1');
   app.useGlobalPipes(
     new ValidationPipe({
