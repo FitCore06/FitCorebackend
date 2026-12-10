@@ -35,4 +35,9 @@ export class PutMemberTrainingStateDto {
   @IsOptional()
   @IsObject()
   prefs?: Record<string, unknown>;
+
+  @ApiPropertyOptional({ description: 'Per-day notes and activity/recovery journal' })
+  @IsOptional()
+  @IsObject()
+  dayJournal?: Record<string, unknown>;
 }

@@ -659,7 +659,7 @@ export class WorkoutSessionService {
           const sessionEx = await tx.workoutSessionExercise.create({
             data: {
               sessionId: session.id,
-              exerciseId: planEx.exerciseId,
+              exerciseId: this.snapshotExerciseId(planEx.exerciseId),
               exerciseNameSnapshot: planEx.exercise?.name ?? 'Exercise',
               categorySnapshot: planEx.exercise?.category ?? 'strength',
               primaryMuscleSnapshot: planEx.exercise?.primaryMuscle ?? 'other',

@@ -914,6 +914,7 @@ export class FitnessService {
       version: 1,
       updatedAt: Number(row.clientUpdatedAtMs),
       dayOverrides: (blob.dayOverrides as Record<string, unknown>) ?? {},
+      dayJournal: (blob.dayJournal as Record<string, unknown>) ?? {},
       setEfforts: (blob.setEfforts as Record<string, unknown>) ?? {},
       progressionByExerciseId:
         (blob.progressionByExerciseId as Record<string, unknown>) ?? {},
@@ -946,6 +947,7 @@ export class FitnessService {
     const state = {
       version: 1,
       dayOverrides: dto.dayOverrides,
+      dayJournal: dto.dayJournal ?? {},
       setEfforts: dto.setEfforts,
       progressionByExerciseId: dto.progressionByExerciseId,
       freezeWeeksBanked: dto.freezeWeeksBanked,
