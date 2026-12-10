@@ -59,6 +59,9 @@ export type WorkoutSetLogDto = {
   exerciseId: string;
   setNumber: number;
   weightKg?: number;
+  rir?: number;
+  rpe?: number;
+  durationSec?: number;
 };
 
 export type MemberWorkoutStatusDto = {

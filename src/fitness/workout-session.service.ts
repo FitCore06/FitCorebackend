@@ -182,6 +182,8 @@ export class WorkoutSessionService {
       setNumber: number;
       actualWeightKg?: number | null;
       targetWeightKg?: number | null;
+      rir?: number | null;
+      rpe?: number | null;
       logDate?: string;
     },
   ): Promise<void> {
@@ -216,8 +218,14 @@ export class WorkoutSessionService {
         exerciseId: logExerciseId,
         setNumber: input.setNumber,
         weightKg,
+        rir: input.rir ?? null,
+        rpe: input.rpe ?? null,
       },
-      update: { weightKg },
+      update: {
+        weightKg,
+        ...(input.rir !== undefined ? { rir: input.rir } : {}),
+        ...(input.rpe !== undefined ? { rpe: input.rpe } : {}),
+      },
     });
   }
 
@@ -950,6 +958,8 @@ export class WorkoutSessionService {
         actualWeightKg:
           dto.actualWeightKg !== undefined ? dto.actualWeightKg : setRecord.actualWeightKg,
         notes: dto.notes !== undefined ? dto.notes : setRecord.notes,
+        ...(dto.rir !== undefined ? { rir: dto.rir } : {}),
+        ...(dto.rpe !== undefined ? { rpe: dto.rpe } : {}),
       },
     });
   }
@@ -987,6 +997,8 @@ export class WorkoutSessionService {
         actualReps: dto.actualReps ?? setRecord.actualReps ?? (parseInt(setRecord.targetReps) || 10),
         actualWeightKg: dto.actualWeightKg ?? setRecord.actualWeightKg ?? setRecord.targetWeightKg,
         notes: dto.notes ?? setRecord.notes,
+        rir: dto.rir ?? setRecord.rir,
+        rpe: dto.rpe ?? setRecord.rpe,
         isCompleted: true,
         completedAt: new Date(),
       },
@@ -1000,6 +1012,8 @@ export class WorkoutSessionService {
       setNumber: setRecord.setNumber,
       actualWeightKg: updated.actualWeightKg,
       targetWeightKg: setRecord.targetWeightKg,
+      rir: updated.rir,
+      rpe: updated.rpe,
     });
 
     return updated;

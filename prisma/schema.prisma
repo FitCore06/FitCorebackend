@@ -34,6 +34,7 @@ model Tenant {
   dietTemplates            DietTemplate[]
   fitnessPlanAssignments   FitnessPlanAssignment[]
   workoutSetLogs           WorkoutSetLog[]
+  memberTrainingStates     MemberTrainingState[]
   dietMealLogs             DietMealLog[]
   memberBodyWeightLogs     MemberBodyWeightLog[]
   memberCheckIns           MemberCheckIn[]
@@ -156,6 +157,7 @@ model User {
   fitnessPlansAsMember              FitnessPlanAssignment[]   @relation("FitnessMember")
   fitnessPlansAsTrainer             FitnessPlanAssignment[]   @relation("FitnessTrainer")
   workoutSetLogs                    WorkoutSetLog[]
+  memberTrainingStates              MemberTrainingState[]
   dietMealLogs                      DietMealLog[]
   bodyWeightLogs                    MemberBodyWeightLog[]
   checkIns                          MemberCheckIn[]
@@ -675,6 +677,9 @@ model WorkoutSetLog {
   exerciseId   String   @map("exercise_id")
   setNumber    Int      @map("set_number")
   weightKg     Float?   @map("weight_kg")
+  rir          Float?   @map("rir")
+  rpe          Float?   @map("rpe")
+  durationSec  Int?     @map("duration_sec")
   createdAt    DateTime @default(now()) @map("created_at")
   updatedAt    DateTime @updatedAt @map("updated_at")
 
@@ -684,6 +689,24 @@ model WorkoutSetLog {
   @@unique([memberUserId, logDate, dayId, exerciseId, setNumber])
   @@index([gymId, logDate])
   @@map("workout_set_logs")
+}
+
+model MemberTrainingState {
+  id                String   @id @default(uuid())
+  gymId             String   @map("gym_id")
+  memberUserId      String   @map("member_user_id")
+  clientUpdatedAtMs BigInt   @default(0) @map("client_updated_at_ms")
+  state             Json     @default("{}")
+  prefs             Json?    @map("prefs")
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  tenant Tenant @relation(fields: [gymId], references: [id], onDelete: Cascade)
+  member User   @relation(fields: [memberUserId], references: [id], onDelete: Cascade)
+
+  @@unique([memberUserId, gymId])
+  @@index([gymId])
+  @@map("member_training_states")
 }
 
 model DietMealLog {
@@ -1165,6 +1188,8 @@ model WorkoutSessionSet {
   actualReps        Int?      @map("actual_reps")
   targetWeightKg    Float?    @map("target_weight_kg")
   actualWeightKg    Float?    @map("actual_weight_kg")
+  rir               Float?    @map("rir")
+  rpe               Float?    @map("rpe")
   isCompleted       Boolean   @default(false) @map("is_completed")
   completedAt       DateTime? @map("completed_at")
   notes             String?   @db.Text

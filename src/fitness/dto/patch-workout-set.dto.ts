@@ -31,4 +31,20 @@ export class PatchWorkoutSetDto {
   @IsOptional()
   @IsString()
   logDate?: string;
+
+  @ApiProperty({ required: false })
+  @IsOptional()
+  @IsNumber()
+  rir?: number;
+
+  @ApiProperty({ required: false })
+  @IsOptional()
+  @IsNumber()
+  rpe?: number;
+
+  @ApiProperty({ required: false })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  durationSec?: number;
 }

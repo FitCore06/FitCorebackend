@@ -14,6 +14,7 @@ import type { UpsertDietTemplateDto } from './dto/upsert-diet-template.dto.js';
 import type { UpsertWorkoutTemplateDto } from './dto/upsert-workout-template.dto.js';
 import type { PatchDietMealDto } from './dto/patch-diet-meal.dto.js';
 import type { PatchWorkoutSetDto } from './dto/patch-workout-set.dto.js';
+import type { PutMemberTrainingStateDto } from './dto/put-member-training-state.dto.js';
 import {
   SEED_DIET_TEMPLATES,
   SEED_WORKOUT_TEMPLATES,
@@ -831,7 +832,22 @@ export class FitnessService {
       exerciseId: r.exerciseId,
       setNumber: r.setNumber,
       weightKg: r.weightKg ?? undefined,
+      rir: r.rir ?? undefined,
+      rpe: r.rpe ?? undefined,
+      durationSec: r.durationSec ?? undefined,
     }));
+  }
+
+  private workoutLogEffortFields(dto: PatchWorkoutSetDto) {
+    const out: {
+      rir?: number | null;
+      rpe?: number | null;
+      durationSec?: number | null;
+    } = {};
+    if (dto.rir !== undefined) out.rir = dto.rir;
+    if (dto.rpe !== undefined) out.rpe = dto.rpe;
+    if (dto.durationSec !== undefined) out.durationSec = dto.durationSec;
+    return out;
   }
 
   async patchWorkoutSet(user: AuthUserPayload, dto: PatchWorkoutSetDto) {
@@ -852,16 +868,117 @@ export class FitnessService {
       return { ok: true };
     }
 
+    const effort = this.workoutLogEffortFields(dto);
     await this.prisma.workoutSetLog.upsert({
       where: { memberUserId_logDate_dayId_exerciseId_setNumber: unique },
       create: {
         gymId: memberRole.gymId,
         ...unique,
         weightKg: dto.weightKg ?? null,
+        rir: dto.rir ?? null,
+        rpe: dto.rpe ?? null,
+        durationSec: dto.durationSec ?? null,
       },
-      update: { weightKg: dto.weightKg ?? null },
+      update: {
+        weightKg: dto.weightKg ?? null,
+        ...effort,
+      },
     });
     return { ok: true };
+  }
+
+  private defaultMemberTrainingStatePayload() {
+    return {
+      version: 1,
+      updatedAt: 0,
+      dayOverrides: {},
+      setEfforts: {},
+      progressionByExerciseId: {},
+      freezeWeeksBanked: 0,
+    };
+  }
+
+  async getMemberTrainingState(user: AuthUserPayload) {
+    const memberRole = user.roles.find((r) => r.role === Role.MEMBER);
+    if (!memberRole) throw new ForbiddenException('Members only');
+
+    const row = await this.prisma.memberTrainingState.findUnique({
+      where: {
+        memberUserId_gymId: {
+          memberUserId: user.id,
+          gymId: memberRole.gymId,
+        },
+      },
+    });
+    if (!row) return this.defaultMemberTrainingStatePayload();
+
+    const blob = (row.state ?? {}) as Record<string, unknown>;
+    return {
+      version: 1,
+      updatedAt: Number(row.clientUpdatedAtMs),
+      dayOverrides: (blob.dayOverrides as Record<string, unknown>) ?? {},
+      setEfforts: (blob.setEfforts as Record<string, unknown>) ?? {},
+      progressionByExerciseId:
+        (blob.progressionByExerciseId as Record<string, unknown>) ?? {},
+      freezeWeeksBanked: Number(blob.freezeWeeksBanked ?? 0),
+      prefs: row.prefs ?? undefined,
+    };
+  }
+
+  async putMemberTrainingState(
+    user: AuthUserPayload,
+    dto: PutMemberTrainingStateDto,
+  ) {
+    const memberRole = user.roles.find((r) => r.role === Role.MEMBER);
+    if (!memberRole) throw new ForbiddenException('Members only');
+
+    const clientMs = BigInt(Math.floor(dto.updatedAt));
+    const existing = await this.prisma.memberTrainingState.findUnique({
+      where: {
+        memberUserId_gymId: {
+          memberUserId: user.id,
+          gymId: memberRole.gymId,
+        },
+      },
+    });
+
+    if (existing && existing.clientUpdatedAtMs > clientMs) {
+      return this.getMemberTrainingState(user);
+    }
+
+    const state = {
+      version: 1,
+      dayOverrides: dto.dayOverrides,
+      setEfforts: dto.setEfforts,
+      progressionByExerciseId: dto.progressionByExerciseId,
+      freezeWeeksBanked: dto.freezeWeeksBanked,
+    };
+
+    await this.prisma.memberTrainingState.upsert({
+      where: {
+        memberUserId_gymId: {
+          memberUserId: user.id,
+          gymId: memberRole.gymId,
+        },
+      },
+      create: {
+        gymId: memberRole.gymId,
+        memberUserId: user.id,
+        clientUpdatedAtMs: clientMs,
+        state: state as Prisma.InputJsonValue,
+        prefs: (dto.prefs ?? null) as Prisma.InputJsonValue,
+      },
+      update: {
+        clientUpdatedAtMs: clientMs,
+        state: state as Prisma.InputJsonValue,
+        prefs:
+          dto.prefs !== undefined
+            ? (dto.prefs as Prisma.InputJsonValue)
+            : undefined,
+      },
+    });
+
+    return { ok: true, ...(await this.getMemberTrainingState(user)) };
   }
 
   async listDietMealLogs(

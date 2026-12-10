@@ -51,6 +51,16 @@ export class UpdateWorkoutSessionSetDto {
   @IsOptional()
   @IsString()
   notes?: string;
+
+  @ApiPropertyOptional({ description: 'Reps in reserve (0–10)' })
+  @IsOptional()
+  @IsNumber()
+  rir?: number;
+
+  @ApiPropertyOptional({ description: 'RPE (6–10)' })
+  @IsOptional()
+  @IsNumber()
+  rpe?: number;
 }
 
 export class CompleteWorkoutSessionSetDto {
@@ -70,6 +80,16 @@ export class CompleteWorkoutSessionSetDto {
   @IsOptional()
   @IsString()
   notes?: string;
+
+  @ApiPropertyOptional({ description: 'Reps in reserve (0–10)' })
+  @IsOptional()
+  @IsNumber()
+  rir?: number;
+
+  @ApiPropertyOptional({ description: 'RPE (6–10)' })
+  @IsOptional()
+  @IsNumber()
+  rpe?: number;
 }
 
 export class FinishWorkoutSessionDto {

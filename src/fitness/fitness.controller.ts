@@ -19,6 +19,7 @@ import { Role, Roles, RolesGuard } from '../auth/guards/roles.guard.js';
 import { AssignPlanDto } from './dto/assign-plan.dto.js';
 import { PatchDietMealDto } from './dto/patch-diet-meal.dto.js';
 import { PatchWorkoutSetDto } from './dto/patch-workout-set.dto.js';
+import { PutMemberTrainingStateDto } from './dto/put-member-training-state.dto.js';
 import { UpsertDietTemplateDto } from './dto/upsert-diet-template.dto.js';
 import { UpsertWorkoutTemplateDto } from './dto/upsert-workout-template.dto.js';
 import { FitnessService } from './fitness.service.js';
@@ -175,6 +176,22 @@ export class FitnessController {
   @Roles(Role.MEMBER)
   patchWorkoutLog(@Req() req: AuthedRequest, @Body() dto: PatchWorkoutSetDto) {
     return this.fitness.patchWorkoutSet(req.user, dto);
+  }
+
+  @Get('member-training-state')
+  @Roles(Role.MEMBER)
+  @ApiOperation({ summary: 'Member calendar overrides, effort map, training prefs sync' })
+  memberTrainingStateGet(@Req() req: AuthedRequest) {
+    return this.fitness.getMemberTrainingState(req.user);
+  }
+
+  @Put('member-training-state')
+  @Roles(Role.MEMBER)
+  memberTrainingStatePut(
+    @Req() req: AuthedRequest,
+    @Body() dto: PutMemberTrainingStateDto,
+  ) {
+    return this.fitness.putMemberTrainingState(req.user, dto);
   }
 
   @Get('logs/diet')
