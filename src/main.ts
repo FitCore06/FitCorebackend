@@ -3,7 +3,13 @@ import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import cookieParser from 'cookie-parser';
-import express, { json, urlencoded } from 'express';
+import express, {
+  json,
+  type NextFunction,
+  type Request,
+  type Response,
+  urlencoded,
+} from 'express';
 import helmet from 'helmet';
 import { AppModule } from './app.module.js';
 import { requestContextMiddleware } from './common/security/request-context.middleware.js';
@@ -117,7 +123,7 @@ async function bootstrap() {
   if (process.env.NODE_ENV !== 'production') {
     const webOrigin =
       config.get<string>('WEB_APP_URL')?.trim() || 'http://localhost:3000';
-    expressApp.use((req, res, next) => {
+    expressApp.use((req: Request, res: Response, next: NextFunction) => {
       if (req.method !== 'GET' && req.method !== 'HEAD') {
         next();
         return;
