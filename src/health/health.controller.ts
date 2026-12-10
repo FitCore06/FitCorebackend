@@ -9,7 +9,7 @@ export class HealthController {
   constructor(private readonly prisma: PrismaService) {}
 
   @Get()
-  @SkipThrottle()
+  @SkipThrottle({ default: true, auth: true })
   @ApiOperation({ summary: 'Service health check' })
   async check() {
     try {

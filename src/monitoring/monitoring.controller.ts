@@ -10,7 +10,7 @@ export class MonitoringController {
   constructor(private readonly securityEvents: SecurityEventsService) {}
 
   @Get('security')
-  @SkipThrottle()
+  @SkipThrottle({ default: true, auth: true })
   @UseGuards(AutomationSecretGuard)
   @ApiOperation({
     summary: 'Security counters and recent events (automation secret required)',
