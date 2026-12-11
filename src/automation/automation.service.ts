@@ -270,11 +270,6 @@ export class AutomationService {
           include: { plan: true, member: true },
         })
       : [];
-    const existingRows = await this.prisma.gymNotification.findMany({
-      where: { dedupeKey: { in: keys } },
-      select: { dedupeKey: true },
-    });
-    const alreadyRecorded = new Set(existingRows.map((row) => row.dedupeKey));
     const byMembershipId = new Map(memberships.map((row) => [row.id, row]));
     const memberIds = [...new Set(memberships.map((row) => row.memberUserId))];
     const pendingMemberIds = await this.pendingMembershipPaymentMemberIds(
@@ -343,19 +338,30 @@ export class AutomationService {
       }
     }
 
+    const allDedupeKeys = [
+      ...data.map((row) => row.dedupeKey),
+      ...adminRows.map((row) => row.dedupeKey),
+    ];
+    const existingRows = allDedupeKeys.length
+      ? await this.prisma.gymNotification.findMany({
+          where: { dedupeKey: { in: allDedupeKeys } },
+          select: { dedupeKey: true },
+        })
+      : [];
+    const alreadyRecorded = new Set(existingRows.map((row) => row.dedupeKey));
+
     const allRows = [...data, ...adminRows];
-    let recorded = 0;
     for (const row of allRows) {
-      const existed = alreadyRecorded.has(row.dedupeKey);
       await this.prisma.gymNotification.upsert({
         where: { dedupeKey: row.dedupeKey },
         create: { ...row, read: false },
         update: { title: row.title, body: row.body },
       });
-      if (!existed) recorded += 1;
     }
 
+    // Member in-app rows only (matches Expo push below); skips upsert updates to existing rows.
     const pushTargets = data.filter((row) => !alreadyRecorded.has(row.dedupeKey));
+    const recorded = pushTargets.length;
     await Promise.all(
       pushTargets.map((row) =>
         this.expoPush.sendToUser(row.userId, {
