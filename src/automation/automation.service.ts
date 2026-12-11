@@ -359,9 +359,10 @@ export class AutomationService {
       });
     }
 
-    // Member in-app rows only (matches Expo push below); skips upsert updates to existing rows.
     const pushTargets = data.filter((row) => !alreadyRecorded.has(row.dedupeKey));
-    const recorded = pushTargets.length;
+    const recorded = allRows.filter(
+      (row) => !alreadyRecorded.has(row.dedupeKey),
+    ).length;
     await Promise.all(
       pushTargets.map((row) =>
         this.expoPush.sendToUser(row.userId, {
