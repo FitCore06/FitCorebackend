@@ -18,7 +18,7 @@ const candidateBase = {
   planName: 'QA Plan',
   endsOn: ENDS_AT.toISOString().slice(0, 10),
   daysUntil: 7,
-  message: 'Namaste',
+  message: 'Hi',
   dedupeKey: expiryDedupeKey('mem-1', ENDS_AT, NOTIFY_ON),
 };
 

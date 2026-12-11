@@ -343,10 +343,17 @@ export class AutomationService {
       }
     }
 
-    const result = await this.prisma.gymNotification.createMany({
-      data: [...data, ...adminRows],
-      skipDuplicates: true,
-    });
+    const allRows = [...data, ...adminRows];
+    let recorded = 0;
+    for (const row of allRows) {
+      const existed = alreadyRecorded.has(row.dedupeKey);
+      await this.prisma.gymNotification.upsert({
+        where: { dedupeKey: row.dedupeKey },
+        create: { ...row, read: false },
+        update: { title: row.title, body: row.body },
+      });
+      if (!existed) recorded += 1;
+    }
 
     const pushTargets = data.filter((row) => !alreadyRecorded.has(row.dedupeKey));
     await Promise.all(
@@ -359,7 +366,7 @@ export class AutomationService {
       ),
     );
 
-    return { recorded: result.count };
+    return { recorded };
   }
 
   private isExpiryDailyUntilPaid(): boolean {
