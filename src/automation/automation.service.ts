@@ -1,7 +1,9 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { Role } from '../auth/auth.types.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ExpoPushService } from '../notifications/expo-push.service.js';
+import { resolveMembershipExpiryRunParams } from './automation-run-params.js';
 import {
   expiryNotifyLeadDays,
   isExpiryNotifyDailyUntilPaid,
@@ -80,11 +82,12 @@ export class AutomationService {
     const horizon = new Date(today);
     horizon.setUTCDate(horizon.getUTCDate() + leadDays);
 
+    const membershipStatusFilter = { in: ['active', 'trial', 'expired'] };
     const expiring = dailyUntilPaid
       ? await this.prisma.memberMembership.findMany({
           where: {
             gymId: tenant.id,
-            status: { in: ['active', 'trial'] },
+            status: membershipStatusFilter,
             endsAt: { lte: horizon },
           },
           include: { member: true, plan: true },
@@ -92,12 +95,15 @@ export class AutomationService {
       : await this.prisma.memberMembership.findMany({
           where: {
             gymId: tenant.id,
-            status: { in: ['active', 'trial'] },
-            OR: uniqueDays.map((offset) => {
-              const ends = new Date(today);
-              ends.setUTCDate(ends.getUTCDate() + offset);
-              return { endsAt: ends };
-            }),
+            status: membershipStatusFilter,
+            OR: [
+              ...uniqueDays.map((offset) => {
+                const ends = new Date(today);
+                ends.setUTCDate(ends.getUTCDate() + offset);
+                return { endsAt: ends };
+              }),
+              { endsAt: { lt: today } },
+            ],
           },
           include: { member: true, plan: true },
         });
@@ -129,7 +135,8 @@ export class AutomationService {
       const daysUntil = Math.round(
         (row.endsAt.getTime() - today.getTime()) / (24 * 60 * 60 * 1000),
       );
-      if (!dailyUntilPaid && !notifyDaySet.has(daysUntil)) continue;
+      const notifyDay = daysUntil < 0 ? 0 : daysUntil;
+      if (!dailyUntilPaid && !notifyDaySet.has(notifyDay)) continue;
       if (dailyUntilPaid && daysUntil > leadDays) continue;
 
       const dedupeKey = expiryDedupeKey(row.id, row.endsAt, today);
@@ -167,6 +174,20 @@ export class AutomationService {
       notifyOnDays: uniqueDays,
       candidates,
     };
+  }
+
+  /** In-app + push for one gym (e.g. when member/admin opens Notifications). */
+  async syncInAppExpiryForGym(gymId: string): Promise<void> {
+    const tenant = await this.prisma.tenant.findUnique({
+      where: { id: gymId },
+      select: { slug: true },
+    });
+    if (!tenant) return;
+    const { daysBefore } = resolveMembershipExpiryRunParams(
+      this.config,
+      tenant.slug,
+    );
+    await this.runMembershipExpiryReminders(tenant.slug, daysBefore);
   }
 
   async runMembershipExpiryReminders(
@@ -289,8 +310,41 @@ export class AutomationService {
       .filter((row): row is NonNullable<typeof row> => row !== null);
 
     if (!data.length) return { recorded: 0 };
+    const admins = await this.prisma.userTenantRole.findMany({
+      where: { gymId: tenant.id, role: Role.GYM_ADMIN },
+      select: { userId: true },
+    });
+    const adminRows: {
+      gymId: string;
+      userId: string;
+      title: string;
+      body: string;
+      dedupeKey: string;
+    }[] = [];
+    for (const memberRow of data) {
+      const membershipId = membershipIdFromExpiryDedupe(memberRow.dedupeKey);
+      const membership = membershipId ? byMembershipId.get(membershipId) : undefined;
+      if (!membership) continue;
+      const endsOn = membership.endsAt.toISOString().slice(0, 10);
+      const daysUntil = Math.round(
+        (membership.endsAt.getTime() - today.getTime()) / (24 * 60 * 60 * 1000),
+      );
+      const expired = daysUntil < 0;
+      for (const admin of admins) {
+        adminRows.push({
+          gymId: tenant.id,
+          userId: admin.userId,
+          title: expired ? 'Member membership expired' : 'Membership ending soon',
+          body: `${membership.member.name} · ${membership.plan.name} · until ${endsOn}${
+            expired ? ' (expired — renew in Memberships)' : ''
+          }`,
+          dedupeKey: `${memberRow.dedupeKey}:admin:${admin.userId}`,
+        });
+      }
+    }
+
     const result = await this.prisma.gymNotification.createMany({
-      data,
+      data: [...data, ...adminRows],
       skipDuplicates: true,
     });
 

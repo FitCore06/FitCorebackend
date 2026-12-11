@@ -1,14 +1,22 @@
-import { Injectable } from '@nestjs/common';
+import { Inject, Injectable, forwardRef } from '@nestjs/common';
 import { type AuthUserPayload } from '../auth/auth.types.js';
+import { AutomationService } from '../automation/automation.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 @Injectable()
 export class NotificationsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Inject(forwardRef(() => AutomationService))
+    private readonly automation: AutomationService,
+  ) {}
 
   async listForUser(user: AuthUserPayload) {
     const gymRole = user.roles[0];
     if (!gymRole) return [];
+    await this.automation
+      .syncInAppExpiryForGym(gymRole.gymId)
+      .catch(() => undefined);
     const rows = await this.prisma.gymNotification.findMany({
       where: { gymId: gymRole.gymId, userId: user.id },
       orderBy: { createdAt: 'desc' },
