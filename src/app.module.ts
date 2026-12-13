@@ -24,6 +24,7 @@ import { MonitoringModule } from './monitoring/monitoring.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { SecurityModule } from './common/security/security.module.js';
 import { SupportModule } from './support/support.module.js';
+import { MemberAiModule } from './member-ai/member-ai.module.js';
 
 @Module({
   imports: [
@@ -54,6 +55,7 @@ import { SupportModule } from './support/support.module.js';
     AutomationModule,
     MonitoringModule,
     SupportModule,
+    MemberAiModule,
   ],
   controllers: [HealthController],
 })

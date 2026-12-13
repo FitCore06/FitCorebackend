@@ -1,0 +1,131 @@
+export type MemberAiChatLink = {
+  text: string;
+  href?: string;
+};
+
+const MAX_FALLBACK_LEN = 900;
+
+function clip(text: string): string {
+  const t = text.trim();
+  if (t.length <= MAX_FALLBACK_LEN) return t;
+  return `${t.slice(0, MAX_FALLBACK_LEN - 1)}…`;
+}
+
+/** Rule-based answers when LLM is off or fails. English + common Hinglish keywords. */
+export function memberAiFallbackReply(input: string): MemberAiChatLink {
+  const q = input.trim().toLowerCase();
+  if (!q) {
+    return {
+      text: 'Ask about workouts, diet, membership, check-in, sleep, or soreness. I am not a doctor — see a clinician for pain or medical issues.',
+    };
+  }
+
+  const has = (...words: string[]) => words.some((w) => q.includes(w));
+
+  if (
+    has('renew', 'membership', 'expired', 'expire', 'plan khatam', 'membership khatam', 'renewal')
+  ) {
+    return {
+      text: 'Renew under Billing: pay at the gym or submit UPI proof. Your owner marks it paid to activate. Active membership is needed for QR check-in.',
+      href: '/m/billing',
+    };
+  }
+  if (has('train', 'workout', 'exercise', 'aaj kya', 'gym today', 'session', 'sets', 'reps')) {
+    return {
+      text: 'Open Fitness → Workout for today’s plan, live session, and set logs. Log each set so Stats and your trainer can track progress.',
+      href: '/m/plans?tab=workout',
+    };
+  }
+  if (has('diet', 'nutrition', 'meal', 'protein', 'calorie', 'khana', 'food', 'macro')) {
+    if (has('protein', 'protein kitna', 'kitna protein')) {
+      return {
+        text: 'Protein ballpark: roughly 1.6–2.2 g per kg body weight per day if you lift regularly (adjust for preference and doctor advice). Hit it across meals; use Diet tab to stay consistent.',
+        href: '/m/plans?tab=diet',
+      };
+    }
+    return {
+      text: 'Meal plan and daily ticks are under Fitness → Diet. Pair a small calorie deficit with enough protein and steps for sustainable fat loss.',
+      href: '/m/plans?tab=diet',
+    };
+  }
+  if (has('check', 'qr', 'attendance', 'check-in', 'check in')) {
+    return {
+      text: 'Gym check-in uses your QR on Check-in (active membership required). If blocked, finish onboarding and ask the owner to activate your plan.',
+      href: '/m/check-in',
+    };
+  }
+  if (has('fat', 'cut', 'lose weight', 'weight loss', 'motapa', 'slim', 'deficit')) {
+    return {
+      text: 'Sustainable fat loss: moderate calorie deficit, high protein, 7k–10k steps, and 3–4 training days. Log food in Diet and workouts in Workout. Progress is weekly averages, not one day.',
+      href: '/m/plans?tab=diet',
+    };
+  }
+  if (has('bulk', 'gain muscle', 'muscle gain', 'mass', 'skinny')) {
+    return {
+      text: 'Muscle gain: slight calorie surplus, protein each meal, progressive overload in Workout (add reps or weight over weeks), and sleep 7–8h. Track lifts under Stats.',
+      href: '/m/plans?tab=workout',
+    };
+  }
+  if (has('sore', 'doms', 'pain', 'dard', 'injury', 'injured')) {
+    if (has('injury', 'injured', 'sharp pain', 'doctor')) {
+      return {
+        text: 'Sharp pain, swelling, or numbness needs a real clinician — rest that area and avoid loading it. For normal next-day soreness (DOMS), light movement, sleep, and hydration help.',
+        href: '/m/support',
+      };
+    }
+    return {
+      text: 'Mild muscle soreness 24–48h after training is common. Walk, hydrate, sleep, and train other muscles. If pain is sharp or joint-specific, stop and get medical advice.',
+    };
+  }
+  if (has('sleep', 'neend', 'rest', 'recovery')) {
+    return {
+      text: 'Aim 7–9 hours sleep. Same bedtime, dark room, no heavy meals right before bed. Recovery days still count — light walks and mobility are fine.',
+    };
+  }
+  if (has('water', 'hydration', 'pani', 'dehydrat')) {
+    return {
+      text: 'Drink steadily through the day (often ~2–3 L for active adults; more in heat). Pale urine is a simple check. Sip during workouts.',
+    };
+  }
+  if (has('creatine', 'supplement', 'whey', 'pre workout')) {
+    return {
+      text: 'Creatine monohydrate (~3–5 g daily) has strong evidence for strength. Protein powder is optional if food protein is low. Skip flashy fat burners; food and steps matter more. Ask your doctor if you have kidney issues.',
+    };
+  }
+  if (has('cardio', 'running', 'steps', 'walking', 'treadmill')) {
+    return {
+      text: 'Cardio helps heart health and fat loss: daily steps plus 2–3 sessions of 20–30 min moderate effort. Pair with weights so you keep muscle.',
+    };
+  }
+  if (has('reddit', 'community', 'agent', 'forum')) {
+    return {
+      text: 'Scroll this page for curated Reddit fitness wikis. For a plan tailored to your gym, ask your assigned trainer in Messages or Support.',
+    };
+  }
+  if (has('trainer', 'coach', 'message', 'dm')) {
+    return {
+      text: 'Chat with your assigned trainer from the trainer card on Home or Profile. They see your logged workouts when you use the app.',
+      href: '/m/profile',
+    };
+  }
+  if (has('stats', 'progress', 'graph', 'lift', 'pr', 'personal record')) {
+    return {
+      text: 'Stats shows body weight trends and lift history from logged sessions. Log sets in Workout with exercise names so charts populate.',
+      href: '/m/plans?tab=stats',
+    };
+  }
+  if (has('hi', 'hello', 'namaste', 'hey', 'help')) {
+    return {
+      text: 'Hi — ask me training, diet, membership, or recovery questions. I guide you inside Athra; serious medical issues need a doctor.',
+    };
+  }
+
+  return {
+    text: clip(
+      `On “${input.trim().slice(0, 80)}”: I am Athra’s fitness guide (not medical advice). ` +
+        'For app tasks use Workout, Diet, Billing, or Check-in. ' +
+        'For deeper coaching, message your trainer. Rephrase with words like workout, diet, renew, or soreness for a sharper answer.',
+    ),
+    href: '/m/support',
+  };
+}
