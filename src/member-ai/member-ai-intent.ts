@@ -25,3 +25,15 @@ export function asksWorkoutTodayQuestion(q: string): boolean {
   if (/\brest day\b/.test(s) && /\b(today|aaj)\b/.test(s)) return true;
   return false;
 }
+
+/** Today’s intake / calories remaining (not generic diet tips). */
+export function isTodayDietIntakeQuestion(q: string): boolean {
+  const s = q.trim().toLowerCase();
+  if (!s) return false;
+  const aboutIntake =
+    /calorie|calories|kcal|macro|protein/.test(s) &&
+    /left|remaining|how much|kitne|consumed|intake|bacha|bacch/.test(s);
+  const explicitToday =
+    /today|aaj|my diet/.test(s) || aboutIntake;
+  return aboutIntake && explicitToday;
+}

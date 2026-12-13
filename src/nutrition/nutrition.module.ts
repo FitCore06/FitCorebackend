@@ -14,6 +14,7 @@ import { UsdaProvider } from './providers/usda.provider.js';
 @Module({
   imports: [AuthModule],
   controllers: [NutritionController],
+  exports: [NutritionHistoryService],
   providers: [
     NutritionScannerService,
     OllamaVisionService,

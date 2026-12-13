@@ -7,6 +7,10 @@ import {
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { Role, type AuthUserPayload } from '../auth/auth.types.js';
+import {
+  logDateFromInstant,
+  todayLogDate,
+} from '../common/log-date.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { MemberWeeklyPlanService } from './member-weekly-plan.service.js';
 import {
@@ -121,7 +125,7 @@ export class WorkoutSessionService {
     const dayId = await this.resolveSessionLogDayId(
       input.planDayId ?? input.dtoDayOfWeek ?? null,
     );
-    const dateStr = new Date().toISOString().slice(0, 10);
+    const dateStr = todayLogDate();
     const logs = await tx.workoutSetLog.findMany({
       where: {
         gymId: input.gymId,
@@ -197,8 +201,7 @@ export class WorkoutSessionService {
     );
     if (!logExerciseId) return;
 
-    const dateStr =
-      input.logDate?.trim() || new Date().toISOString().slice(0, 10);
+    const dateStr = input.logDate?.trim() || todayLogDate();
     const weightKg =
       input.actualWeightKg ?? input.targetWeightKg ?? null;
     await db.workoutSetLog.upsert({
@@ -451,7 +454,7 @@ export class WorkoutSessionService {
   > {
     const memberRole = user.roles.find((r) => r.role === Role.MEMBER);
     if (!memberRole) throw new ForbiddenException('Members only');
-    const toDate = to?.trim() || new Date().toISOString().slice(0, 10);
+    const toDate = to?.trim() || todayLogDate();
     const fallback = new Date();
     fallback.setDate(fallback.getDate() - 364);
     const fromDate =
@@ -495,7 +498,7 @@ export class WorkoutSessionService {
 
     for (const s of sessions) {
       if (!s.completedAt) continue;
-      const date = s.completedAt.toISOString().slice(0, 10);
+      const date = logDateFromInstant(s.completedAt);
       const ms =
         s.completedAt.getTime() -
         s.startedAt.getTime() -
@@ -1079,7 +1082,7 @@ export class WorkoutSessionService {
         }
       }
 
-      const dateStr = now.toISOString().slice(0, 10);
+      const dateStr = logDateFromInstant(now);
       for (const ex of session.exercises) {
         for (const s of ex.sets) {
           if (!s.isCompleted) continue;

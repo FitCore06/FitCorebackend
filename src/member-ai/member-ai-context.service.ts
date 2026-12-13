@@ -2,11 +2,14 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { AssignmentsService } from '../assignments/assignments.service.js';
 import type { AuthUserPayload } from '../auth/auth.types.js';
 import { Role } from '../auth/auth.types.js';
+import { todayLogDate } from '../common/log-date.js';
 import { FitnessService } from '../fitness/fitness.service.js';
 import type {
+  DietTemplateDto,
   WeeklyWorkoutPlanDto,
   WorkoutExerciseDto,
 } from '../fitness/fitness.types.js';
+import { NutritionHistoryService } from '../nutrition/nutrition-history.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { primaryAthraAiRole, roleBinding } from './athra-ai-role.js';
 import type {
@@ -31,7 +34,33 @@ export type MemberAiMemberContext = {
   trainerName: string | null;
   trainerEmail: string | null;
   trainerSpecialty: string | null;
+  nutritionLogDate: string;
+  dietPlanName: string;
+  calorieGoal: number;
+  caloriesConsumed: number;
+  caloriesRemaining: number;
+  proteinGoalG: number;
+  proteinConsumedG: number;
+  mealsChecked: number;
+  mealsTotal: number;
 };
+
+function round1(n: number): number {
+  return Math.round(n * 10) / 10;
+}
+
+function mealChecklistMacros(plan: DietTemplateDto, doneIds: Set<string>) {
+  let calories = 0;
+  let proteinG = 0;
+  let mealCount = 0;
+  for (const meal of plan.meals ?? []) {
+    if (!doneIds.has(meal.id)) continue;
+    mealCount += 1;
+    calories += meal.calories;
+    proteinG += meal.proteinG;
+  }
+  return { calories, proteinG, mealCount };
+}
 
 const DAY_LABELS: Record<string, string> = {
   mon: 'Monday',
@@ -43,17 +72,36 @@ const DAY_LABELS: Record<string, string> = {
   sun: 'Sunday',
 };
 
-/** Same weekday mapping as member app (`todayWeekDayId` uses device TZ; IST for India members). */
-function todayDayIdForMember(): string {
-  const wd = new Intl.DateTimeFormat('en-US', {
-    timeZone: 'Asia/Kolkata',
+const MEMBER_TZ = 'Asia/Kolkata';
+
+const LONG_WEEKDAY_TO_DAY_ID: Record<string, string> = {
+  sunday: 'sun',
+  monday: 'mon',
+  tuesday: 'tue',
+  wednesday: 'wed',
+  thursday: 'thu',
+  friday: 'fri',
+  saturday: 'sat',
+};
+
+/** Weekday id for workout plans; always derived in IST (Asia/Kolkata). */
+function todayDayIdForMember(now = new Date()): string {
+  const shortKey = new Intl.DateTimeFormat('en-US', {
+    timeZone: MEMBER_TZ,
     weekday: 'short',
-  }).format(new Date());
-  const key = wd.slice(0, 3).toLowerCase();
-  if (key in DAY_LABELS) return key;
-  const d = new Date().getDay();
-  const map = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const;
-  return map[d] ?? 'mon';
+  })
+    .format(now)
+    .slice(0, 3)
+    .toLowerCase();
+  if (shortKey in DAY_LABELS) return shortKey;
+
+  const longWeekday = new Intl.DateTimeFormat('en-US', {
+    timeZone: MEMBER_TZ,
+    weekday: 'long',
+  })
+    .format(now)
+    .toLowerCase();
+  return LONG_WEEKDAY_TO_DAY_ID[longWeekday] ?? 'mon';
 }
 
 function emptyWeeklyWorkoutPlan(): WeeklyWorkoutPlanDto {
@@ -85,6 +133,7 @@ export class MemberAiContextService {
     private readonly prisma: PrismaService,
     private readonly fitness: FitnessService,
     private readonly assignments: AssignmentsService,
+    private readonly nutritionHistory: NutritionHistoryService,
   ) {}
 
   async forUser(user: AuthUserPayload): Promise<AthraAiContext | null> {
@@ -254,6 +303,31 @@ export class MemberAiContextService {
     }
     const assignment = await this.assignments.getMyAssignment(user);
 
+    const logDate = todayLogDate();
+    const [dietPlan, doneMealIds, foodSummary] = await Promise.all([
+      this.fitness.myDietPlan(user).catch(() => null),
+      this.fitness.listDietMealLogs(user, logDate).catch(() => [] as string[]),
+      this.nutritionHistory
+        .dailySummary(user, logDate)
+        .catch(() => ({
+          logDate,
+          entryCount: 0,
+          calories: 0,
+          proteinG: 0,
+          carbsG: 0,
+          fatG: 0,
+        })),
+    ]);
+    const doneSet = new Set(doneMealIds);
+    const mealMacros = dietPlan
+      ? mealChecklistMacros(dietPlan, doneSet)
+      : { calories: 0, proteinG: 0, mealCount: 0 };
+    const caloriesConsumed = round1(foodSummary.calories + mealMacros.calories);
+    const proteinConsumedG = round1(foodSummary.proteinG + mealMacros.proteinG);
+    const calorieGoal = dietPlan?.dailyCalories ?? 2200;
+    const proteinGoalG = dietPlan?.proteinG ?? 150;
+    const caloriesRemaining = round1(calorieGoal - caloriesConsumed);
+
     const todayDayId = todayDayIdForMember();
     const planDays = plan.days;
     const today =
@@ -289,6 +363,15 @@ export class MemberAiContextService {
       trainerName: assignment?.trainer.name?.trim() ?? null,
       trainerEmail: assignment?.trainer.email?.trim() ?? null,
       trainerSpecialty: assignment?.trainer.specialty?.trim() ?? null,
+      nutritionLogDate: logDate,
+      dietPlanName: dietPlan?.name ?? 'Diet plan',
+      calorieGoal,
+      caloriesConsumed,
+      caloriesRemaining,
+      proteinGoalG,
+      proteinConsumedG,
+      mealsChecked: mealMacros.mealCount,
+      mealsTotal: dietPlan?.meals?.length ?? 0,
     };
   }
 
@@ -319,6 +402,13 @@ export class MemberAiContextService {
         `Membership: ${ctx.membershipStatus}${ctx.membershipEnds ? `, ends ${ctx.membershipEnds}` : ''}`,
       );
     }
+    lines.push(
+      `Nutrition (${ctx.nutritionLogDate}, plan: ${ctx.dietPlanName}): ` +
+        `${ctx.caloriesConsumed} / ${ctx.calorieGoal} kcal consumed, ` +
+        `${ctx.caloriesRemaining} kcal remaining; ` +
+        `protein ${ctx.proteinConsumedG} / ${ctx.proteinGoalG} g; ` +
+        `meals checked ${ctx.mealsChecked} / ${ctx.mealsTotal}`,
+    );
     lines.push(
       'Use this data when they ask what to train today. If rest day, suggest light mobility/steps, not heavy lifting.',
     );

@@ -7,6 +7,7 @@ import {
 import { Prisma } from '@prisma/client';
 import { Role, type AuthUserPayload } from '../auth/auth.types.js';
 import { gymRole } from '../auth/guards/roles.guard.js';
+import { todayLogDate as todayLogDateInTz } from '../common/log-date.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { MemberWeeklyPlanService } from './member-weekly-plan.service.js';
 import type { AssignPlanDto } from './dto/assign-plan.dto.js';
@@ -490,7 +491,7 @@ export class FitnessService {
   }
 
   private todayLogDate() {
-    return new Date().toISOString().slice(0, 10);
+    return todayLogDateInTz();
   }
 
   private async memberWeeklyPlan(

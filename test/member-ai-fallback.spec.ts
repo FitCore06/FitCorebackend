@@ -32,9 +32,49 @@ describe('memberAiFallbackReply', () => {
       trainerName: 'Sam Coach',
       trainerEmail: 'sam@gym.test',
       trainerSpecialty: 'Strength',
+      nutritionLogDate: '2025-12-13',
+      dietPlanName: 'Plan',
+      calorieGoal: 2200,
+      caloriesConsumed: 0,
+      caloriesRemaining: 2200,
+      proteinGoalG: 150,
+      proteinConsumedG: 0,
+      mealsChecked: 0,
+      mealsTotal: 4,
     });
     expect(r.text).toMatch(/Bench press/i);
     expect(r.text).toMatch(/Monday/i);
+  });
+
+  it('answers calories left from diet context', () => {
+    const r = memberAiFallbackReply('how much calories left on my today diet?', {
+      memberName: 'QA',
+      gymName: 'Gold Fit',
+      planName: 'QA demo week',
+      planGoal: 'demo',
+      planKind: 'member',
+      todayDayId: 'sun',
+      todayLabel: 'Sunday',
+      restDay: true,
+      sessionTitle: 'Rest',
+      exercises: [],
+      membershipStatus: 'active',
+      membershipEnds: null,
+      trainerName: null,
+      trainerEmail: null,
+      trainerSpecialty: null,
+      nutritionLogDate: '2025-12-13',
+      dietPlanName: 'Cut plan',
+      calorieGoal: 2000,
+      caloriesConsumed: 1450,
+      caloriesRemaining: 550,
+      proteinGoalG: 150,
+      proteinConsumedG: 95,
+      mealsChecked: 3,
+      mealsTotal: 5,
+    });
+    expect(r.text).toMatch(/550/);
+    expect(r.text).toMatch(/1450/);
   });
 
   it('does not answer workout when user asks for trainer name', () => {
@@ -54,8 +94,40 @@ describe('memberAiFallbackReply', () => {
       trainerName: 'Priya Trainer',
       trainerEmail: 'priya@gym.test',
       trainerSpecialty: null,
+      nutritionLogDate: '2025-12-13',
+      dietPlanName: 'Plan',
+      calorieGoal: 2200,
+      caloriesConsumed: 0,
+      caloriesRemaining: 2200,
+      proteinGoalG: 150,
+      proteinConsumedG: 0,
+      mealsChecked: 0,
+      mealsTotal: 4,
     });
     expect(r.text).toMatch(/Priya Trainer/i);
     expect(r.text).not.toMatch(/rest day/i);
+  });
+
+  it('personalizes missing-trainer answer with member context', () => {
+    const r = memberAiFallbackReply('who is my trainer', {
+      memberName: 'QA',
+      gymName: 'Gold Fit',
+      planName: 'Plan',
+      planGoal: 'demo',
+      planKind: 'member',
+      todayDayId: 'mon',
+      todayLabel: 'Monday',
+      restDay: true,
+      sessionTitle: 'Rest',
+      exercises: [],
+      membershipStatus: 'active',
+      membershipEnds: null,
+      trainerName: null,
+      trainerEmail: null,
+      trainerSpecialty: null,
+    });
+    expect(r.text).toMatch(/^QA,/);
+    expect(r.text).toMatch(/Gold Fit/);
+    expect(r.href).toBe('/m/support');
   });
 });

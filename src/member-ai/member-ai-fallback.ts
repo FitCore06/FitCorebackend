@@ -1,6 +1,7 @@
 import type { MemberAiMemberContext } from './member-ai-context.service.js';
 import {
   asksWorkoutTodayQuestion,
+  isTodayDietIntakeQuestion,
   isTrainerNameQuestion,
 } from './member-ai-intent.js';
 
@@ -18,19 +19,39 @@ function clip(text: string): string {
 }
 
 function trainerAnswer(ctx: MemberAiMemberContext): MemberAiChatLink {
-  if (ctx.trainerName) {
-    const extra = ctx.trainerSpecialty ? ` (${ctx.trainerSpecialty})` : '';
+  const { memberName, gymName, trainerName, trainerSpecialty } = ctx;
+  if (trainerName) {
+    const extra = trainerSpecialty ? ` (${trainerSpecialty})` : '';
     return {
       text: clip(
-        `Your assigned trainer at ${ctx.gymName} is **${ctx.trainerName}**${extra}. ` +
+        `${memberName}, your assigned trainer at ${gymName} is **${trainerName}**${extra}. ` +
           'Open Trainer chat to message them about form, plan changes, or sessions.',
       ).replace(/\*\*/g, ''),
       href: '/m/messages',
     };
   }
   return {
-    text: `No trainer is assigned to you at ${ctx.gymName} yet. Ask the gym owner or front desk to assign one. Until then, use your workout plan in the app or Support.`,
+    text: clip(
+      `${memberName}, no trainer is assigned to you at ${gymName} yet. Ask the gym owner or front desk to assign one. Until then, use your workout plan in the app or Support.`,
+    ),
     href: '/m/support',
+  };
+}
+
+function dietIntakeToday(ctx: MemberAiMemberContext): MemberAiChatLink {
+  const over = ctx.caloriesRemaining < 0;
+  const remaining = Math.abs(ctx.caloriesRemaining);
+  const line = over
+    ? `You are ${remaining} kcal over your ${ctx.calorieGoal} kcal target for ${ctx.nutritionLogDate}.`
+    : `You have about ${remaining} kcal left today (${ctx.caloriesConsumed} eaten of ${ctx.calorieGoal} kcal goal).`;
+  return {
+    text: clip(
+      `${line}\n\n` +
+        `Protein: ${ctx.proteinConsumedG} g of ${ctx.proteinGoalG} g goal. ` +
+        `Meals ticked: ${ctx.mealsChecked} / ${ctx.mealsTotal} on plan “${ctx.dietPlanName}”. ` +
+        'Log extra food under Fitness → Diet if anything is missing.',
+    ),
+    href: '/m/plans?tab=diet',
   };
 }
 
@@ -96,6 +117,13 @@ export function memberAiFallbackReply(
     return {
       text: 'Open Fitness → Workout for today’s plan, live session, and set logs. Log each set so Stats and your trainer can track progress.',
       href: '/m/plans?tab=workout',
+    };
+  }
+  if (isTodayDietIntakeQuestion(q)) {
+    if (ctx) return dietIntakeToday(ctx);
+    return {
+      text: 'Open Fitness → Diet to see today’s calorie goal, meal ticks, and food log.',
+      href: '/m/plans?tab=diet',
     };
   }
   if (has('diet', 'nutrition', 'meal', 'protein', 'calorie', 'khana', 'food', 'macro')) {
