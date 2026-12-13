@@ -1,4 +1,8 @@
 import type { MemberAiMemberContext } from './member-ai-context.service.js';
+import {
+  asksWorkoutTodayQuestion,
+  isTrainerNameQuestion,
+} from './member-ai-intent.js';
 
 export type MemberAiChatLink = {
   text: string;
@@ -11,6 +15,23 @@ function clip(text: string): string {
   const t = text.trim();
   if (t.length <= MAX_FALLBACK_LEN) return t;
   return `${t.slice(0, MAX_FALLBACK_LEN - 1)}…`;
+}
+
+function trainerAnswer(ctx: MemberAiMemberContext): MemberAiChatLink {
+  if (ctx.trainerName) {
+    const extra = ctx.trainerSpecialty ? ` (${ctx.trainerSpecialty})` : '';
+    return {
+      text: clip(
+        `Your assigned trainer at ${ctx.gymName} is **${ctx.trainerName}**${extra}. ` +
+          'Open Trainer chat to message them about form, plan changes, or sessions.',
+      ).replace(/\*\*/g, ''),
+      href: '/m/messages',
+    };
+  }
+  return {
+    text: `No trainer is assigned to you at ${ctx.gymName} yet. Ask the gym owner or front desk to assign one. Until then, use your workout plan in the app or Support.`,
+    href: '/m/support',
+  };
 }
 
 function workoutTodayFromPlan(ctx: MemberAiMemberContext): MemberAiChatLink {
@@ -63,20 +84,14 @@ export function memberAiFallbackReply(
       href: '/m/billing',
     };
   }
-  if (
-    has(
-      'train',
-      'workout',
-      'exercise',
-      'aaj kya',
-      'gym today',
-      'session',
-      'what should i',
-      'kya karna',
-      'aaj ka',
-    ) ||
-    (has('today') && has('gym', 'train', 'workout', 'kya'))
-  ) {
+  if (isTrainerNameQuestion(q)) {
+    if (ctx) return trainerAnswer(ctx);
+    return {
+      text: 'Your trainer’s name is on Home and Profile when the gym has assigned you one. You can message them from Trainer chat.',
+      href: '/m/messages',
+    };
+  }
+  if (asksWorkoutTodayQuestion(q)) {
     if (ctx) return workoutTodayFromPlan(ctx);
     return {
       text: 'Open Fitness → Workout for today’s plan, live session, and set logs. Log each set so Stats and your trainer can track progress.',
@@ -144,15 +159,22 @@ export function memberAiFallbackReply(
       text: 'Cardio helps heart health and fat loss: daily steps plus 2–3 sessions of 20–30 min moderate effort. Pair with weights so you keep muscle.',
     };
   }
-  if (has('reddit', 'community', 'agent', 'forum')) {
+  if (has('reddit', 'community', 'forum')) {
     return {
-      text: 'Scroll this page for curated Reddit fitness wikis. For a plan tailored to your gym, ask your assigned trainer in Messages or Support.',
+      text: 'For coaching tailored to your gym, use the orange AI chat bubble or message your assigned trainer.',
+      href: '/m/messages',
     };
   }
-  if (has('trainer', 'coach', 'message', 'dm')) {
+  if (has('message', 'dm') || (has('coach') && !isTrainerNameQuestion(q))) {
+    if (ctx?.trainerName) {
+      return {
+        text: `Message ${ctx.trainerName} in Trainer chat. They see your logged workouts when you use the app.`,
+        href: '/m/messages',
+      };
+    }
     return {
-      text: 'Chat with your assigned trainer from the trainer card on Home or Profile. They see your logged workouts when you use the app.',
-      href: '/m/profile',
+      text: 'Chat with your assigned trainer from Trainer chat on Home or Profile.',
+      href: '/m/messages',
     };
   }
   if (has('stats', 'progress', 'graph', 'lift', 'pr', 'personal record')) {

@@ -10,7 +10,7 @@ import { MemberAiService } from './member-ai.service.js';
 
 type AuthedRequest = Request & { user: AuthUserPayload };
 
-@ApiTags('member-ai')
+@ApiTags('athra-ai')
 @Controller('member-ai')
 @UseGuards(JwtAuthGuard, RolesGuard)
 @ApiBearerAuth()
@@ -18,7 +18,7 @@ export class MemberAiController {
   constructor(private readonly memberAi: MemberAiService) {}
 
   @Post('chat')
-  @Roles(Role.MEMBER)
+  @Roles(Role.MEMBER, Role.TRAINER, Role.GYM_ADMIN)
   @Throttle({ default: { limit: 24, ttl: 60_000 } })
   chat(@Req() req: AuthedRequest, @Body() body: MemberAiChatDto) {
     return this.memberAi.chat(req.user, body.message, body.history ?? []);

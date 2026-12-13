@@ -1,23 +1,26 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import type { AuthUserPayload } from '../auth/auth.types.js';
+import { Role, type AuthUserPayload } from '../auth/auth.types.js';
+import type { AthraAiContext } from './athra-ai-context.types.js';
 import { MemberAiContextService } from './member-ai-context.service.js';
-import {
-  memberAiFallbackReply,
-  type MemberAiChatLink,
-} from './member-ai-fallback.js';
+import type { MemberAiChatLink } from './member-ai-fallback.js';
+import { athraAiFallbackReply } from './staff-ai-fallback.js';
 
 export type MemberAiChatResult = MemberAiChatLink & {
   source: 'llm' | 'fallback';
 };
 
-const SYSTEM_PROMPT = `You are Athra Fit’s in-app fitness assistant for gym members in India.
-Answer clearly in the user’s language (English, Hindi, or Hinglish).
-Give practical fitness and nutrition guidance only — not medical diagnosis.
-If they ask for emergencies, chest pain, or serious injury, tell them to seek urgent medical care.
-You may mention Athra app areas: Workout (/m/plans?tab=workout), Diet (/m/plans?tab=diet), Stats (/m/plans?tab=stats), Billing (/m/billing), Check-in (/m/check-in), Support (/m/support), Profile (/m/profile).
-Prefer the member’s real plan data when answering “what to train today”.
-Keep answers under 150 words unless they ask for detail. Be encouraging and specific.`;
+const MEMBER_PROMPT = `You are Athra Fit’s in-app assistant for gym members in India.
+Answer in the user’s language (English, Hindi, or Hinglish). Not medical diagnosis.
+Prefer exact plan and trainer data from context. Under 150 words unless they want detail.`;
+
+const TRAINER_PROMPT = `You are Athra’s assistant for gym trainers in India.
+Use the assigned member list from context — quote exact names and counts.
+Help with clients, schedule, plans, and messaging. English or Hindi. Under 150 words.`;
+
+const OWNER_PROMPT = `You are Athra’s assistant for gym owners (India).
+Use exact dashboard numbers from context — members, check-ins, payments, expiring memberships.
+Point to app sections when helpful. English or Hindi. Under 150 words.`;
 
 @Injectable()
 export class MemberAiService {
@@ -34,10 +37,10 @@ export class MemberAiService {
     history: { role: 'user' | 'assistant'; text: string }[] = [],
   ): Promise<MemberAiChatResult> {
     const trimmed = message.trim();
-    const ctx = await this.memberContext.forMember(user);
+    const ctx = await this.memberContext.forUser(user);
 
     if (!trimmed) {
-      const fb = memberAiFallbackReply('', ctx);
+      const fb = athraAiFallbackReply('', ctx);
       return { ...fb, source: 'fallback' };
     }
 
@@ -46,8 +49,15 @@ export class MemberAiService {
       return { text: llm, source: 'llm' };
     }
 
-    const fb = memberAiFallbackReply(trimmed, ctx);
+    const fb = athraAiFallbackReply(trimmed, ctx);
     return { ...fb, source: 'fallback' };
+  }
+
+  private systemPrompt(ctx: AthraAiContext | null): string {
+    if (!ctx) return MEMBER_PROMPT;
+    if (ctx.role === Role.TRAINER) return TRAINER_PROMPT;
+    if (ctx.role === Role.GYM_ADMIN) return OWNER_PROMPT;
+    return MEMBER_PROMPT;
   }
 
   private apiKey(): string | null {
@@ -75,17 +85,17 @@ export class MemberAiService {
   private async tryLlm(
     message: string,
     history: { role: 'user' | 'assistant'; text: string }[],
-    ctx: Awaited<ReturnType<MemberAiContextService['forMember']>>,
+    ctx: AthraAiContext | null,
   ): Promise<string | null> {
     const apiKey = this.apiKey();
     if (!apiKey) return null;
 
     const contextBlock = ctx
-      ? `\n\n--- Member context (use for personalized answers) ---\n${this.memberContext.toPromptBlock(ctx)}`
+      ? `\n\n--- Live app context (quote exact figures) ---\n${this.memberContext.toFullPromptBlock(ctx)}`
       : '';
 
     const messages: { role: 'system' | 'user' | 'assistant'; content: string }[] =
-      [{ role: 'system', content: SYSTEM_PROMPT + contextBlock }];
+      [{ role: 'system', content: this.systemPrompt(ctx) + contextBlock }];
     for (const turn of history.slice(-10)) {
       messages.push({ role: turn.role, content: turn.text.slice(0, 2000) });
     }
