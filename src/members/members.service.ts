@@ -31,6 +31,44 @@ function normalizeStatus(
   return 'unassigned';
 }
 
+type MembershipRow = {
+  status: string;
+  endsAt: Date;
+  plan: { name: string };
+};
+
+type AssignmentRow = {
+  planLabel: string;
+  membershipStatus: string;
+  trainer: { name: string };
+};
+
+function rosterPlanAndStatus(
+  gymMembership: MembershipRow | null | undefined,
+  assignment: AssignmentRow | null | undefined,
+): Pick<GymMemberDto, 'plan' | 'status' | 'trainerName'> {
+  const now = new Date();
+  const plan =
+    gymMembership?.plan.name ?? assignment?.planLabel ?? '—';
+  let status: GymMemberDto['status'];
+  if (gymMembership) {
+    const expired =
+      gymMembership.endsAt < now && gymMembership.status !== 'frozen';
+    status = normalizeStatus(
+      expired ? 'expired' : gymMembership.status,
+    );
+  } else if (assignment) {
+    status = normalizeStatus(assignment.membershipStatus);
+  } else {
+    status = 'unassigned';
+  }
+  return {
+    plan,
+    status,
+    trainerName: assignment?.trainer.name ?? null,
+  };
+}
+
 
 @Injectable()
 export class MembersService {
@@ -78,6 +116,21 @@ export class MembersService {
       assignments.map((a) => [a.memberUserId, a]),
     );
 
+    const memberIds = roles.map((r) => r.userId);
+    const membershipRows = memberIds.length
+      ? await this.prisma.memberMembership.findMany({
+          where: { gymId: tenant.id, memberUserId: { in: memberIds } },
+          include: { plan: true },
+          orderBy: { updatedAt: 'desc' },
+        })
+      : [];
+    const membershipByMember = new Map<string, (typeof membershipRows)[number]>();
+    for (const row of membershipRows) {
+      if (!membershipByMember.has(row.memberUserId)) {
+        membershipByMember.set(row.memberUserId, row);
+      }
+    }
+
     const recentCheckIns = await this.prisma.memberCheckIn.findMany({
       where: { gymId: tenant.id },
       orderBy: { checkInAt: 'desc' },
@@ -93,17 +146,17 @@ export class MembersService {
 
     return roles.map((r) => {
       const assignment = byMemberId.get(r.userId);
+      const gymMembership = membershipByMember.get(r.userId);
+      const roster = rosterPlanAndStatus(gymMembership, assignment);
       return {
         userId: r.user.id,
         name: r.user.name,
         email: r.user.email,
         phone: r.user.phone,
         hasProfilePhoto: Boolean(r.user.profilePhotoData),
-        status: assignment
-          ? normalizeStatus(assignment.membershipStatus)
-          : 'unassigned',
-        plan: assignment?.planLabel ?? '—',
-        trainerName: assignment?.trainer.name ?? null,
+        status: roster.status,
+        plan: roster.plan,
+        trainerName: roster.trainerName,
         assignmentId: assignment?.id ?? null,
         branchName: branchByMember.get(r.userId) ?? null,
       };
@@ -464,20 +517,7 @@ export class MembersService {
       phone: user.phone,
       notes: user.memberNotes,
       hasProfilePhoto: Boolean(user.profilePhotoData),
-      plan:
-        gymMembership?.plan.name ??
-        assignment?.planLabel ??
-        '—',
-      status: gymMembership
-        ? normalizeStatus(
-            gymMembership.endsAt < new Date() &&
-              gymMembership.status !== 'frozen'
-              ? 'expired'
-              : gymMembership.status,
-          )
-        : assignment
-          ? normalizeStatus(assignment.membershipStatus)
-          : 'unassigned',
+      ...rosterPlanAndStatus(gymMembership, assignment),
       planPriceInr: gymMembership?.plan.priceInr ?? null,
       membershipProgress: gymMembership
         ? {

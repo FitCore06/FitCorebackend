@@ -1,13 +1,14 @@
-function utcDay(d: Date) {
-  const x = new Date(d);
-  x.setUTCHours(0, 0, 0, 0);
-  return x;
+import { logDateFromInstant, todayLogDate } from './log-date.js';
+
+function noon(isoDate: string) {
+  return new Date(`${isoDate}T12:00:00`);
 }
 
+/** Calendar-day math in gym TZ (matches member billing / log dates). */
 export function membershipDayStats(startsAt: Date, endsAt: Date) {
-  const start = utcDay(startsAt);
-  const end = utcDay(endsAt);
-  const today = utcDay(new Date());
+  const start = noon(logDateFromInstant(startsAt));
+  const end = noon(logDateFromInstant(endsAt));
+  const today = noon(todayLogDate());
   const msDay = 86_400_000;
   const daySpan = Math.floor((end.getTime() - start.getTime()) / msDay);
   const totalDays = Math.max(1, daySpan + 1);
