@@ -102,12 +102,57 @@ function ownerFallback(
       href: '/attendance',
     };
   }
+  const askingExpired =
+    has('expired', 'expire', 'khatam', 'khatm') ||
+    (has('expir') && has('plan', 'membership', 'member'));
+  const askingExpiringSoon =
+    has('expiring', 'expire soon', 'next 7', '7 day', 'seven day', 'renewal');
   if (
-    has('member', 'active', 'expiring', 'renew') &&
-    (has('how many', 'count', 'expir') || q.includes('?'))
+    askingExpired &&
+    !askingExpiringSoon &&
+    (has('how many', 'count', 'kitne') || q.includes('?'))
   ) {
     return {
-      text: `Active members: ${ctx.activeMembers}. Memberships expiring in the next 7 days: ${ctx.expiringMemberships7d}. Manage under Members.`,
+      text:
+        `Members with expired plan: ${ctx.membersExpired} of ${ctx.totalMembers} ` +
+        `(active: ${ctx.membersActive}, trial: ${ctx.membersTrial}). ` +
+        `Filter Expired on Members.`,
+      href: '/members',
+    };
+  }
+  if (
+    askingExpiringSoon &&
+    (has('how many', 'count', 'member', 'membership') || q.includes('?'))
+  ) {
+    return {
+      text: `Memberships expiring in the next 7 days: ${ctx.expiringMemberships7d}. Renew from Members or Memberships.`,
+      href: '/members',
+    };
+  }
+  if (
+    has('active') &&
+    has('member') &&
+    !askingExpired &&
+    (has('how many', 'count', 'kitne') || q.includes('?'))
+  ) {
+    const paying = ctx.membersActive + ctx.membersTrial;
+    return {
+      text:
+        `Active on roster: ${paying} ` +
+        `(${ctx.membersActive} active, ${ctx.membersTrial} trial) of ${ctx.totalMembers} members.`,
+      href: '/members',
+    };
+  }
+  if (
+    has('member', 'roster', 'unassigned') &&
+    (has('how many', 'count', 'kitne') || q.includes('?')) &&
+    !askingExpired
+  ) {
+    return {
+      text:
+        `${ctx.totalMembers} member accounts — ` +
+        `active ${ctx.membersActive}, trial ${ctx.membersTrial}, expired ${ctx.membersExpired}, ` +
+        `unassigned ${ctx.membersUnassigned}. Expiring in 7 days: ${ctx.expiringMemberships7d}.`,
       href: '/members',
     };
   }
@@ -120,7 +165,9 @@ function ownerFallback(
   if (has('dashboard', 'summary', 'overview')) {
     return {
       text: clip(
-        `${ctx.gymName} snapshot: ${ctx.activeMembers} members, ${ctx.checkInsToday} check-ins today, ` +
+        `${ctx.gymName} snapshot: ${ctx.totalMembers} members ` +
+          `(${ctx.membersActive} active, ${ctx.membersExpired} expired), ` +
+          `${ctx.checkInsToday} check-ins today, ` +
           `${ctx.pendingPaymentsCount} pending payments (₹${ctx.outstandingInr}), ` +
           `₹${ctx.revenueMtdInr} revenue MTD, ${ctx.expiringMemberships7d} expiring in 7 days.`,
       ),
@@ -129,8 +176,9 @@ function ownerFallback(
   }
   return {
     text: clip(
-      `Ask about members, payments, check-ins, or expiring plans. ` +
-        `Snapshot: ${ctx.activeMembers} members, ${ctx.pendingPaymentsCount} pending payments.`,
+      `Ask about members, payments, check-ins, expired plans, or expiring soon. ` +
+        `Snapshot: ${ctx.membersExpired} expired, ${ctx.membersActive} active, ` +
+        `${ctx.pendingPaymentsCount} pending payments.`,
     ),
     href: '/dashboard',
   };

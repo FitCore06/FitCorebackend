@@ -19,7 +19,7 @@ Use the assigned member list from context — quote exact names and counts.
 Help with clients, schedule, plans, and messaging. English or Hindi. Under 150 words.`;
 
 const OWNER_PROMPT = `You are Athra’s assistant for gym owners (India).
-Use exact dashboard numbers from context — members, check-ins, payments, expiring memberships.
+Use exact roster counts from context — active, trial, expired, unassigned, check-ins, payments, expiring in 7 days.
 Point to app sections when helpful. English or Hindi. Under 150 words.`;
 
 @Injectable()

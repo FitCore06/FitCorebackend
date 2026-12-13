@@ -10,7 +10,14 @@ export type AthraAiTrainerContext = {
 export type AthraAiOwnerContext = {
   gymName: string;
   gymSlug: string;
-  activeMembers: number;
+  /** Member accounts at this gym (same as Members table row count). */
+  totalMembers: number;
+  /** Roster status — matches Members filters. */
+  membersActive: number;
+  membersTrial: number;
+  membersExpired: number;
+  membersFrozen: number;
+  membersUnassigned: number;
   checkInsToday: number;
   pendingPaymentsCount: number;
   outstandingInr: number;

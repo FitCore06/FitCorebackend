@@ -10,6 +10,7 @@ import type {
   WorkoutExerciseDto,
 } from '../fitness/fitness.types.js';
 import { NutritionHistoryService } from '../nutrition/nutrition-history.service.js';
+import { gymRosterTally } from '../members/members-roster.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { primaryAthraAiRole, roleBinding } from './athra-ai-role.js';
 import type {
@@ -194,7 +195,8 @@ export class MemberAiContextService {
       return [
         `Gym owner: ${ctx.userName}`,
         `Gym: ${o.gymName} (${o.gymSlug})`,
-        `Active members: ${o.activeMembers}`,
+        `Member accounts: ${o.totalMembers}`,
+        `Roster — active: ${o.membersActive}, trial: ${o.membersTrial}, expired: ${o.membersExpired}, frozen: ${o.membersFrozen}, unassigned: ${o.membersUnassigned}`,
         `Check-ins today: ${o.checkInsToday}`,
         `Pending payments: ${o.pendingPaymentsCount} (₹${o.outstandingInr} outstanding)`,
         `Revenue MTD: ₹${o.revenueMtdInr}`,
@@ -218,7 +220,7 @@ export class MemberAiContextService {
     const monthStart = new Date(today.getFullYear(), today.getMonth(), 1);
 
     const [
-      activeMembers,
+      roster,
       checkInsToday,
       pending,
       pendingCount,
@@ -226,9 +228,7 @@ export class MemberAiContextService {
       expiringMemberships7d,
       tenant,
     ] = await Promise.all([
-      this.prisma.userTenantRole.count({
-        where: { gymId, role: Role.MEMBER },
-      }),
+      gymRosterTally(this.prisma, gymId),
       this.prisma.memberCheckIn.count({
         where: { gymId, checkInAt: { gte: today } },
       }),
@@ -260,7 +260,12 @@ export class MemberAiContextService {
     return {
       gymName: tenant?.name ?? 'Gym',
       gymSlug,
-      activeMembers,
+      totalMembers: roster.totalMembers,
+      membersActive: roster.active,
+      membersTrial: roster.trial,
+      membersExpired: roster.expired,
+      membersFrozen: roster.frozen,
+      membersUnassigned: roster.unassigned,
       checkInsToday,
       pendingPaymentsCount: pendingCount,
       outstandingInr: pending._sum.amountInr ?? 0,

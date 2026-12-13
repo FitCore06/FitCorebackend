@@ -18,57 +18,9 @@ import {
 import type { UpdateMemberProfileDto } from './dto/update-member-profile.dto.js';
 import type { CreateGymMemberDto } from './dto/create-gym-member.dto.js';
 import type { GymMemberDto } from './members.types.js';
+import { rosterPlanAndStatus } from './members-roster.js';
 
-const STATUS_VALUES = ['active', 'trial', 'frozen', 'expired'] as const;
 const MAX_PHOTO_BYTES = 2_500_000;
-
-function normalizeStatus(
-  raw: string | undefined,
-): GymMemberDto['status'] {
-  if (raw && (STATUS_VALUES as readonly string[]).includes(raw)) {
-    return raw as GymMemberDto['status'];
-  }
-  return 'unassigned';
-}
-
-type MembershipRow = {
-  status: string;
-  endsAt: Date;
-  plan: { name: string };
-};
-
-type AssignmentRow = {
-  planLabel: string;
-  membershipStatus: string;
-  trainer: { name: string };
-};
-
-function rosterPlanAndStatus(
-  gymMembership: MembershipRow | null | undefined,
-  assignment: AssignmentRow | null | undefined,
-): Pick<GymMemberDto, 'plan' | 'status' | 'trainerName'> {
-  const now = new Date();
-  const plan =
-    gymMembership?.plan.name ?? assignment?.planLabel ?? '—';
-  let status: GymMemberDto['status'];
-  if (gymMembership) {
-    const expired =
-      gymMembership.endsAt < now && gymMembership.status !== 'frozen';
-    status = normalizeStatus(
-      expired ? 'expired' : gymMembership.status,
-    );
-  } else if (assignment) {
-    status = normalizeStatus(assignment.membershipStatus);
-  } else {
-    status = 'unassigned';
-  }
-  return {
-    plan,
-    status,
-    trainerName: assignment?.trainer.name ?? null,
-  };
-}
-
 
 @Injectable()
 export class MembersService {
