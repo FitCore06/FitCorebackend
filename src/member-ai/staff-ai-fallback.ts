@@ -1,4 +1,5 @@
 import { Role } from '../auth/auth.types.js';
+import type { GymRosterEntry } from '../members/members-roster.js';
 import type {
   AthraAiContext,
   AthraAiOwnerContext,
@@ -13,6 +14,116 @@ function clip(text: string, max = 900): string {
   const t = text.trim();
   if (t.length <= max) return t;
   return `${t.slice(0, max - 1)}…`;
+}
+
+type ChatTurn = { role: 'user' | 'assistant'; text: string };
+
+function formatRosterLines(entries: GymRosterEntry[]): string {
+  return entries
+    .map(
+      (m) =>
+        `• ${m.name} — ${m.status}, plan ${m.plan}` +
+        (m.trainerName ? `, trainer ${m.trainerName}` : ''),
+    )
+    .join('\n');
+}
+
+function wantsMemberNames(q: string): boolean {
+  const has = (...w: string[]) => w.some((x) => q.includes(x));
+  return (
+    has(
+      'name',
+      'names',
+      'naam',
+      'list',
+      'who are',
+      'who is',
+      'kaun',
+      'batado',
+      'batao',
+      'bata do',
+      'tell me',
+      'tell the',
+      'their name',
+      'their names',
+      'them',
+    ) &&
+    (has('member', 'members', 'expired', 'active', 'roster', 'plan', 'their', 'them') ||
+      q.includes('name of'))
+  );
+}
+
+function rosterFilterFromContext(
+  q: string,
+  history: ChatTurn[],
+): GymRosterEntry['status'] | 'paying' | 'all' {
+  const has = (...w: string[]) => w.some((x) => q.includes(x));
+  const recentUsers = history
+    .filter((t) => t.role === 'user')
+    .slice(-3)
+    .map((t) => t.text.toLowerCase());
+  const blob = [q, ...recentUsers].join(' ');
+  const hasB = (...w: string[]) => w.some((x) => blob.includes(x));
+
+  if (hasB('expired', 'expire', 'khatam', 'khatm')) return 'expired';
+  if (has('unassigned')) return 'unassigned';
+  if (has('frozen')) return 'frozen';
+  if (has('trial')) return 'trial';
+  if ((has('active') || hasB('active')) && !hasB('expired', 'expire')) {
+    return 'paying';
+  }
+  return 'all';
+}
+
+function filterRoster(
+  roster: GymRosterEntry[],
+  filter: GymRosterEntry['status'] | 'paying' | 'all',
+): GymRosterEntry[] {
+  if (filter === 'all') return roster;
+  if (filter === 'paying') {
+    return roster.filter((m) => m.status === 'active' || m.status === 'trial');
+  }
+  return roster.filter((m) => m.status === filter);
+}
+
+function ownerRosterNamesReply(
+  ctx: AthraAiOwnerContext,
+  q: string,
+  history: ChatTurn[],
+): MemberAiChatLink | null {
+  if (!wantsMemberNames(q)) return null;
+  if (!ctx.roster.length) {
+    return {
+      text: `No member accounts at ${ctx.gymName} yet. Add members from Members.`,
+      href: '/members',
+    };
+  }
+  const filter = rosterFilterFromContext(q, history);
+  const rows = filterRoster(ctx.roster, filter);
+  if (!rows.length) {
+    const label =
+      filter === 'expired'
+        ? 'expired'
+        : filter === 'paying'
+          ? 'active/trial'
+          : String(filter);
+    return {
+      text: `No members with ${label} status on the roster right now.`,
+      href: '/members',
+    };
+  }
+  const heading =
+    filter === 'expired'
+      ? `Expired members (${rows.length}):`
+      : filter === 'paying'
+        ? `Active/trial members (${rows.length}):`
+        : filter === 'all'
+          ? `All members (${rows.length}):`
+          : `${filter} members (${rows.length}):`;
+  return {
+    text: clip(`${heading}\n${formatRosterLines(rows)}`),
+    href: '/members',
+  };
 }
 
 function trainerFallback(
@@ -78,15 +189,33 @@ function trainerFallback(
 function ownerFallback(
   input: string,
   ctx: AthraAiOwnerContext | null,
+  history: ChatTurn[] = [],
 ): MemberAiChatLink {
   const q = input.trim().toLowerCase();
   const has = (...w: string[]) => w.some((x) => q.includes(x));
   if (!ctx) {
     return { text: 'Open Dashboard for live gym stats.', href: '/dashboard' };
   }
+
+  const nameReply = ownerRosterNamesReply(ctx, q, history);
+  if (nameReply) return nameReply;
+
   if (has('pending', 'payment', 'outstanding', 'dues', 'upi')) {
+    const detail =
+      ctx.pendingPayments.length && wantsMemberNames(q)
+        ? `\n${ctx.pendingPayments
+            .map((p) => `• ${p.memberName}: ₹${p.amountInr}`)
+            .join('\n')}`
+        : ctx.pendingPayments.length &&
+            has('who', 'name', 'kaun', 'list', 'which')
+          ? `\n${ctx.pendingPayments
+              .map((p) => `• ${p.memberName}: ₹${p.amountInr}`)
+              .join('\n')}`
+          : '';
     return {
-      text: `Pending payments: ${ctx.pendingPaymentsCount} totalling ₹${ctx.outstandingInr}. Review and mark paid under Payments.`,
+      text: clip(
+        `Pending payments: ${ctx.pendingPaymentsCount} totalling ₹${ctx.outstandingInr}.${detail} Review under Payments.`,
+      ),
       href: '/payments',
     };
   }
@@ -97,8 +226,17 @@ function ownerFallback(
     };
   }
   if (has('check-in', 'check in', 'attendance', 'floor')) {
+    const who =
+      ctx.checkInsTodayNames.length &&
+      (has('who', 'name', 'kaun', 'list', 'which') || wantsMemberNames(q))
+        ? `\n${ctx.checkInsTodayNames.map((n) => `• ${n}`).join('\n')}`
+        : ctx.checkInsTodayNames.length
+          ? ` Names: ${ctx.checkInsTodayNames.join(', ')}.`
+          : '';
     return {
-      text: `Check-ins today at ${ctx.gymName}: ${ctx.checkInsToday}. Live floor view under Attendance.`,
+      text: clip(
+        `Check-ins today at ${ctx.gymName}: ${ctx.checkInsToday}.${who} Live view under Attendance.`,
+      ),
       href: '/attendance',
     };
   }
@@ -112,11 +250,16 @@ function ownerFallback(
     !askingExpiringSoon &&
     (has('how many', 'count', 'kitne') || q.includes('?'))
   ) {
+    const expiredRows = filterRoster(ctx.roster, 'expired');
+    const names =
+      expiredRows.length && expiredRows.length <= 20
+        ? `\n${formatRosterLines(expiredRows)}`
+        : '';
     return {
-      text:
+      text: clip(
         `Members with expired plan: ${ctx.membersExpired} of ${ctx.totalMembers} ` +
-        `(active: ${ctx.membersActive}, trial: ${ctx.membersTrial}). ` +
-        `Filter Expired on Members.`,
+          `(active: ${ctx.membersActive}, trial: ${ctx.membersTrial}).${names}`,
+      ),
       href: '/members',
     };
   }
@@ -187,6 +330,7 @@ function ownerFallback(
 export function athraAiFallbackReply(
   input: string,
   ctx: AthraAiContext | null,
+  history: ChatTurn[] = [],
 ): MemberAiChatLink {
   if (!ctx) return memberAiFallbackReply(input, null);
   if (ctx.role === Role.MEMBER) {
@@ -195,5 +339,5 @@ export function athraAiFallbackReply(
   if (ctx.role === Role.TRAINER) {
     return trainerFallback(input, ctx.trainer);
   }
-  return ownerFallback(input, ctx.owner);
+  return ownerFallback(input, ctx.owner, history);
 }

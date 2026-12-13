@@ -34,6 +34,19 @@ export type GymRosterTally = {
   unassigned: number;
 };
 
+export type GymRosterEntry = {
+  name: string;
+  email: string;
+  status: GymMemberDto['status'];
+  plan: string;
+  trainerName: string | null;
+};
+
+export type GymRosterSnapshot = {
+  tally: GymRosterTally;
+  members: GymRosterEntry[];
+};
+
 export function rosterPlanAndStatus(
   gymMembership: MembershipRow | null | undefined,
   assignment: AssignmentRow | null | undefined,
@@ -89,16 +102,22 @@ export function tallyGymRosterStatuses(
 }
 
 /** Same plan/status rules as Members list — for owner AI and dashboard-style counts. */
-export async function gymRosterTally(
+export async function loadGymRoster(
   prisma: PrismaService,
   gymId: string,
-): Promise<GymRosterTally> {
+): Promise<GymRosterSnapshot> {
   const roles = await prisma.userTenantRole.findMany({
     where: { gymId, role: Role.MEMBER },
-    select: { userId: true },
+    include: {
+      user: { select: { id: true, name: true, email: true } },
+    },
+    orderBy: { createdAt: 'asc' },
   });
+  if (!roles.length) {
+    return { tally: emptyGymRosterTally(), members: [] };
+  }
+
   const memberIds = roles.map((r) => r.userId);
-  if (!memberIds.length) return emptyGymRosterTally();
 
   const [assignments, membershipRows] = await Promise.all([
     prisma.memberTrainerAssignment.findMany({
@@ -122,9 +141,33 @@ export async function gymRosterTally(
     }
   }
 
-  return tallyGymRosterStatuses(
+  const tally = tallyGymRosterStatuses(
     memberIds,
     membershipByMember,
     assignmentByMember,
   );
+
+  const members: GymRosterEntry[] = roles.map((r) => {
+    const roster = rosterPlanAndStatus(
+      membershipByMember.get(r.userId),
+      assignmentByMember.get(r.userId),
+    );
+    return {
+      name: r.user.name,
+      email: r.user.email,
+      status: roster.status,
+      plan: roster.plan,
+      trainerName: roster.trainerName,
+    };
+  });
+
+  return { tally, members };
+}
+
+export async function gymRosterTally(
+  prisma: PrismaService,
+  gymId: string,
+): Promise<GymRosterTally> {
+  const snap = await loadGymRoster(prisma, gymId);
+  return snap.tally;
 }

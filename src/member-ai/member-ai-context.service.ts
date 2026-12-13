@@ -10,7 +10,7 @@ import type {
   WorkoutExerciseDto,
 } from '../fitness/fitness.types.js';
 import { NutritionHistoryService } from '../nutrition/nutrition-history.service.js';
-import { gymRosterTally } from '../members/members-roster.js';
+import { loadGymRoster } from '../members/members-roster.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { primaryAthraAiRole, roleBinding } from './athra-ai-role.js';
 import type {
@@ -201,6 +201,25 @@ export class MemberAiContextService {
         `Pending payments: ${o.pendingPaymentsCount} (₹${o.outstandingInr} outstanding)`,
         `Revenue MTD: ₹${o.revenueMtdInr}`,
         `Memberships expiring in 7 days: ${o.expiringMemberships7d}`,
+        o.pendingPayments.length
+          ? `Pending payments:\n${o.pendingPayments
+              .slice(0, 15)
+              .map((p) => `- ${p.memberName}: ₹${p.amountInr}`)
+              .join('\n')}`
+          : 'Pending payments: none',
+        o.checkInsTodayNames.length
+          ? `Check-ins today (names): ${o.checkInsTodayNames.join(', ')}`
+          : 'Check-ins today: none yet',
+        o.roster.length
+          ? `Member roster (quote exact names/status/plan):\n${o.roster
+              .slice(0, 40)
+              .map(
+                (m) =>
+                  `- ${m.name} | ${m.status} | plan ${m.plan}${m.trainerName ? ` | trainer ${m.trainerName}` : ''}`,
+              )
+              .join('\n')}`
+          : 'Member roster: empty',
+        'When user asks for names, list from roster above — do not give only counts.',
         'App areas: /dashboard, /members, /payments, /trainers, /notifications.',
       ].join('\n');
     }
@@ -220,17 +239,21 @@ export class MemberAiContextService {
     const monthStart = new Date(today.getFullYear(), today.getMonth(), 1);
 
     const [
-      roster,
-      checkInsToday,
+      rosterSnap,
+      checkInsTodayRows,
       pending,
       pendingCount,
       paidMtd,
       expiringMemberships7d,
       tenant,
+      pendingRows,
     ] = await Promise.all([
-      gymRosterTally(this.prisma, gymId),
-      this.prisma.memberCheckIn.count({
+      loadGymRoster(this.prisma, gymId),
+      this.prisma.memberCheckIn.findMany({
         where: { gymId, checkInAt: { gte: today } },
+        include: { member: { select: { name: true } } },
+        orderBy: { checkInAt: 'desc' },
+        take: 30,
       }),
       this.prisma.gymPayment.aggregate({
         where: { gymId, status: 'pending' },
@@ -255,7 +278,18 @@ export class MemberAiContextService {
         },
       }),
       this.prisma.tenant.findUnique({ where: { id: gymId } }),
+      this.prisma.gymPayment.findMany({
+        where: { gymId, status: 'pending' },
+        include: { member: { select: { name: true } } },
+        orderBy: { createdAt: 'desc' },
+        take: 20,
+      }),
     ]);
+
+    const roster = rosterSnap.tally;
+    const checkInNames = [
+      ...new Set(checkInsTodayRows.map((c) => c.member.name)),
+    ];
 
     return {
       gymName: tenant?.name ?? 'Gym',
@@ -266,11 +300,17 @@ export class MemberAiContextService {
       membersExpired: roster.expired,
       membersFrozen: roster.frozen,
       membersUnassigned: roster.unassigned,
-      checkInsToday,
+      checkInsToday: checkInsTodayRows.length,
       pendingPaymentsCount: pendingCount,
       outstandingInr: pending._sum.amountInr ?? 0,
       revenueMtdInr: paidMtd._sum.amountInr ?? 0,
       expiringMemberships7d,
+      roster: rosterSnap.members,
+      pendingPayments: pendingRows.map((p) => ({
+        memberName: p.member.name,
+        amountInr: p.amountInr,
+      })),
+      checkInsTodayNames: checkInNames,
     };
   }
 

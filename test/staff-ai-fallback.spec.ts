@@ -22,6 +22,31 @@ const ownerCtx: AthraAiContext = {
     outstandingInr: 0,
     revenueMtdInr: 0,
     expiringMemberships7d: 0,
+    roster: [
+      {
+        name: 'Gaurav',
+        email: 'g@test.com',
+        status: 'active',
+        plan: 'gold',
+        trainerName: null,
+      },
+      {
+        name: 'QA Member Gold Fit',
+        email: 'qa@proton.me',
+        status: 'expired',
+        plan: 'gold',
+        trainerName: null,
+      },
+      {
+        name: 'QA Member Auto',
+        email: 'auto@proton.me',
+        status: 'expired',
+        plan: 'gold',
+        trainerName: null,
+      },
+    ],
+    pendingPayments: [],
+    checkInsTodayNames: [],
   },
 };
 
@@ -40,5 +65,29 @@ describe('athraAiFallbackReply owner', () => {
     const r = athraAiFallbackReply('How many active members?', ownerCtx);
     expect(r.text).toMatch(/1 active/i);
     expect(r.text).toMatch(/3/);
+  });
+
+  it('lists member names when asked', () => {
+    const r = athraAiFallbackReply('can you tell the name of members?', ownerCtx);
+    expect(r.text).toMatch(/Gaurav/i);
+    expect(r.text).toMatch(/QA Member Gold Fit/i);
+    expect(r.text).not.toMatch(/member accounts —/i);
+  });
+
+  it('lists expired names after follow-up using chat history', () => {
+    const history = [
+      {
+        role: 'user' as const,
+        text: 'how many members have membership got expired?',
+      },
+      {
+        role: 'assistant' as const,
+        text: 'Members with expired plan: 2',
+      },
+    ];
+    const r = athraAiFallbackReply('tell me their names', ownerCtx, history);
+    expect(r.text).toMatch(/QA Member Gold Fit/i);
+    expect(r.text).toMatch(/QA Member Auto/i);
+    expect(r.text).not.toMatch(/Gaurav/i);
   });
 });

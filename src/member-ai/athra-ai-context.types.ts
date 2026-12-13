@@ -1,4 +1,5 @@
 import type { AthraAiRole } from './athra-ai-role.js';
+import type { GymRosterEntry } from '../members/members-roster.js';
 import type { MemberAiMemberContext } from './member-ai-context.service.js';
 
 export type AthraAiTrainerContext = {
@@ -23,6 +24,9 @@ export type AthraAiOwnerContext = {
   outstandingInr: number;
   revenueMtdInr: number;
   expiringMemberships7d: number;
+  roster: GymRosterEntry[];
+  pendingPayments: { memberName: string; amountInr: number }[];
+  checkInsTodayNames: string[];
 };
 
 export type AthraAiContext = {

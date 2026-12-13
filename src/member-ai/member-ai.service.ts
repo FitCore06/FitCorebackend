@@ -19,8 +19,9 @@ Use the assigned member list from context — quote exact names and counts.
 Help with clients, schedule, plans, and messaging. English or Hindi. Under 150 words.`;
 
 const OWNER_PROMPT = `You are Athra’s assistant for gym owners (India).
-Use exact roster counts from context — active, trial, expired, unassigned, check-ins, payments, expiring in 7 days.
-Point to app sections when helpful. English or Hindi. Under 150 words.`;
+Answer ONLY from the live context block — quote exact member names, plans, statuses, payment amounts, check-in names.
+If they ask for names, list them; never reply with only totals when names are in context.
+English or Hindi. Under 200 words unless listing a roster.`;
 
 @Injectable()
 export class MemberAiService {
@@ -40,7 +41,7 @@ export class MemberAiService {
     const ctx = await this.memberContext.forUser(user);
 
     if (!trimmed) {
-      const fb = athraAiFallbackReply('', ctx);
+      const fb = athraAiFallbackReply('', ctx, history);
       return { ...fb, source: 'fallback' };
     }
 
@@ -49,7 +50,7 @@ export class MemberAiService {
       return { text: llm, source: 'llm' };
     }
 
-    const fb = athraAiFallbackReply(trimmed, ctx);
+    const fb = athraAiFallbackReply(trimmed, ctx, history);
     return { ...fb, source: 'fallback' };
   }
 
@@ -114,7 +115,7 @@ export class MemberAiService {
         },
         body: JSON.stringify({
           model: this.model(),
-          temperature: 0.6,
+          temperature: ctx?.role === Role.GYM_ADMIN ? 0.25 : 0.6,
           max_tokens: 480,
           messages,
         }),
