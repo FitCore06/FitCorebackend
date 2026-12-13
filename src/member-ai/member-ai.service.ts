@@ -1,5 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import type { AuthUserPayload } from '../auth/auth.types.js';
+import { MemberAiContextService } from './member-ai-context.service.js';
 import {
   memberAiFallbackReply,
   type MemberAiChatLink,
@@ -14,30 +16,37 @@ Answer clearly in the user’s language (English, Hindi, or Hinglish).
 Give practical fitness and nutrition guidance only — not medical diagnosis.
 If they ask for emergencies, chest pain, or serious injury, tell them to seek urgent medical care.
 You may mention Athra app areas: Workout (/m/plans?tab=workout), Diet (/m/plans?tab=diet), Stats (/m/plans?tab=stats), Billing (/m/billing), Check-in (/m/check-in), Support (/m/support), Profile (/m/profile).
-Keep answers under 120 words unless they ask for detail. Be encouraging and specific.`;
+Prefer the member’s real plan data when answering “what to train today”.
+Keep answers under 150 words unless they ask for detail. Be encouraging and specific.`;
 
 @Injectable()
 export class MemberAiService {
   private readonly log = new Logger(MemberAiService.name);
 
-  constructor(private readonly config: ConfigService) {}
+  constructor(
+    private readonly config: ConfigService,
+    private readonly memberContext: MemberAiContextService,
+  ) {}
 
   async chat(
+    user: AuthUserPayload,
     message: string,
     history: { role: 'user' | 'assistant'; text: string }[] = [],
   ): Promise<MemberAiChatResult> {
     const trimmed = message.trim();
+    const ctx = await this.memberContext.forMember(user);
+
     if (!trimmed) {
-      const fb = memberAiFallbackReply('');
+      const fb = memberAiFallbackReply('', ctx);
       return { ...fb, source: 'fallback' };
     }
 
-    const llm = await this.tryLlm(trimmed, history);
+    const llm = await this.tryLlm(trimmed, history, ctx);
     if (llm) {
       return { text: llm, source: 'llm' };
     }
 
-    const fb = memberAiFallbackReply(trimmed);
+    const fb = memberAiFallbackReply(trimmed, ctx);
     return { ...fb, source: 'fallback' };
   }
 
@@ -66,12 +75,17 @@ export class MemberAiService {
   private async tryLlm(
     message: string,
     history: { role: 'user' | 'assistant'; text: string }[],
+    ctx: Awaited<ReturnType<MemberAiContextService['forMember']>>,
   ): Promise<string | null> {
     const apiKey = this.apiKey();
     if (!apiKey) return null;
 
+    const contextBlock = ctx
+      ? `\n\n--- Member context (use for personalized answers) ---\n${this.memberContext.toPromptBlock(ctx)}`
+      : '';
+
     const messages: { role: 'system' | 'user' | 'assistant'; content: string }[] =
-      [{ role: 'system', content: SYSTEM_PROMPT }];
+      [{ role: 'system', content: SYSTEM_PROMPT + contextBlock }];
     for (const turn of history.slice(-10)) {
       messages.push({ role: turn.role, content: turn.text.slice(0, 2000) });
     }
@@ -91,7 +105,7 @@ export class MemberAiService {
         body: JSON.stringify({
           model: this.model(),
           temperature: 0.6,
-          max_tokens: 350,
+          max_tokens: 480,
           messages,
         }),
         signal: controller.signal,

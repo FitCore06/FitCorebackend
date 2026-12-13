@@ -1,3 +1,5 @@
+import type { MemberAiMemberContext } from './member-ai-context.service.js';
+
 export type MemberAiChatLink = {
   text: string;
   href?: string;
@@ -11,8 +13,39 @@ function clip(text: string): string {
   return `${t.slice(0, MAX_FALLBACK_LEN - 1)}…`;
 }
 
+function workoutTodayFromPlan(ctx: MemberAiMemberContext): MemberAiChatLink {
+  if (ctx.restDay) {
+    return {
+      text: clip(
+        `${ctx.memberName}, ${ctx.todayLabel} is a rest day on your plan (${ctx.planName}). ` +
+          'Recovery still counts: 20–30 min easy walk, mobility, sleep. ' +
+          'Skip heavy lifting today — you will come back stronger.',
+      ),
+      href: '/m/plans?tab=workout',
+    };
+  }
+  const lines = ctx.exercises.map(
+    (e) => `• ${e.name}: ${e.sets} sets × ${e.reps}`,
+  );
+  const block =
+    lines.length > 0
+      ? lines.join('\n')
+      : '• Follow the exercises shown in your Workout tab today.';
+  return {
+    text: clip(
+      `${ctx.todayLabel} — ${ctx.sessionTitle} (${ctx.planName}, goal: ${ctx.planGoal}).\n\n` +
+        `${block}\n\n` +
+        'Warm up 5–8 min. Log each set in the app so Stats update. Leave 1–2 reps in reserve on compounds unless your trainer says otherwise.',
+    ),
+    href: '/m/plans?tab=workout',
+  };
+}
+
 /** Rule-based answers when LLM is off or fails. English + common Hinglish keywords. */
-export function memberAiFallbackReply(input: string): MemberAiChatLink {
+export function memberAiFallbackReply(
+  input: string,
+  ctx?: MemberAiMemberContext | null,
+): MemberAiChatLink {
   const q = input.trim().toLowerCase();
   if (!q) {
     return {
@@ -30,7 +63,21 @@ export function memberAiFallbackReply(input: string): MemberAiChatLink {
       href: '/m/billing',
     };
   }
-  if (has('train', 'workout', 'exercise', 'aaj kya', 'gym today', 'session', 'sets', 'reps')) {
+  if (
+    has(
+      'train',
+      'workout',
+      'exercise',
+      'aaj kya',
+      'gym today',
+      'session',
+      'what should i',
+      'kya karna',
+      'aaj ka',
+    ) ||
+    (has('today') && has('gym', 'train', 'workout', 'kya'))
+  ) {
+    if (ctx) return workoutTodayFromPlan(ctx);
     return {
       text: 'Open Fitness → Workout for today’s plan, live session, and set logs. Log each set so Stats and your trainer can track progress.',
       href: '/m/plans?tab=workout',
