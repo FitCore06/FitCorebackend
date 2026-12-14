@@ -97,11 +97,11 @@ export function buildInvoicePdf(doc: InvoiceDocument): Promise<Buffer> {
 }
 
 export function invoiceDocumentToHtml(doc: InvoiceDocument): string {
-  const rows = doc.lines
-    .map(
-      (l) =>
-        `<tr><td>${escapeHtml(l.label)}${l.detail ? ` <span class="muted">${escapeHtml(l.detail)}</span>` : ''}</td><td class="amt">${escapeHtml(inr(l.amountInr))}</td></tr>`,
-    )
+    const rows = doc.lines
+    .map((l) => {
+      const qty = l.qty != null && l.qty !== 1 ? ` × ${l.qty}` : '';
+      return `<tr><td>${escapeHtml(l.label)}${escapeHtml(qty)}${l.detail ? ` <span class="muted">${escapeHtml(l.detail)}</span>` : ''}</td><td class="amt">${escapeHtml(inr(l.amountInr))}</td></tr>`;
+    })
     .join('');
   const sellerExtra = [
     doc.seller.address ? escapeHtml(doc.seller.address) : '',

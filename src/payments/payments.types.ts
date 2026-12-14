@@ -20,6 +20,7 @@ export type MemberReceiptDto = {
   id: string;
   title: string;
   amountInr: number;
+  refundedAmountInr: number;
   paidAt: string;
 };
 
@@ -27,6 +28,7 @@ export type MemberPaymentItemDto = {
   id: string;
   title: string;
   amountInr: number;
+  refundedAmountInr: number;
   method: string;
   status: PaymentStatus;
   at: string;

@@ -26,6 +26,13 @@ import type { CreateSupplementSaleDto } from './dto/create-supplement-sale.dto.j
 import type { UpdateBillingProfileDto } from './dto/update-billing-profile.dto.js';
 import type { UpdatePaymentCollectionDto } from './dto/update-payment-collection.dto.js';
 import { paymentCollectionFromTenant } from './payment-collection.util.js';
+import {
+  countCompletedInPeriod,
+  PAYROLL_BASE_INR,
+  PAYROLL_SESSION_COMMISSION_INR,
+  payrollPeriodRange,
+  trainerNamesMatch,
+} from './payroll-period.js';
 import { AutomationService } from '../automation/automation.service.js';
 import { resolveMembershipExpiryRunParams } from '../automation/automation-run-params.js';
 import { expiryDedupeKey } from '../automation/membership-expiry-dedupe.js';
@@ -820,11 +827,19 @@ export class GymOpsService {
   }
 
   async payroll(user: AuthUserPayload, gymSlug: string) {
-    const tenant = await this.tenantForAdmin(user, gymSlug);
-    return this.prisma.trainerPayrollRun.findMany({
+    const slug = gymSlug?.trim().toLowerCase();
+    if (!slug) throw new BadRequestException('gymSlug required');
+    const admin = gymRole(user, Role.GYM_ADMIN, slug);
+    const trainer = gymRole(user, Role.TRAINER, slug);
+    if (!admin && !trainer) throw new ForbiddenException('Not allowed');
+    const tenant = await this.prisma.tenant.findUnique({ where: { slug } });
+    if (!tenant) throw new NotFoundException('Gym not found');
+    const rows = await this.prisma.trainerPayrollRun.findMany({
       where: { gymId: tenant.id },
       orderBy: { period: 'desc' },
     });
+    if (admin) return rows;
+    return rows.filter((row) => trainerNamesMatch(row.trainerName, user.name));
   }
 
   async listAutomationRules(user: AuthUserPayload, gymSlug: string) {
@@ -1531,25 +1546,46 @@ export class GymOpsService {
 
   async computePayroll(user: AuthUserPayload, gymSlug: string, period: string) {
     const tenant = await this.tenantForAdmin(user, gymSlug);
+    let bounds;
+    try {
+      bounds = payrollPeriodRange(period);
+    } catch (error) {
+      throw new BadRequestException(
+        error instanceof Error ? error.message : 'Invalid payroll period',
+      );
+    }
     const trainers = await this.prisma.userTenantRole.findMany({
       where: { gymId: tenant.id, role: Role.TRAINER },
       include: { user: true },
     });
 
-    const completed = await this.prisma.sessionBooking.groupBy({
-      by: ['trainerUserId'],
+    const completedBookings = await this.prisma.sessionBooking.findMany({
       where: { gymId: tenant.id, status: 'completed' },
-      _count: true,
+      select: {
+        trainerUserId: true,
+        updatedAt: true,
+        history: {
+          where: { status: 'completed' },
+          select: { createdAt: true },
+          orderBy: { createdAt: 'asc' },
+          take: 1,
+        },
+      },
     });
-    const completedByTrainer = new Map(
-      completed.map((c) => [c.trainerUserId, c._count]),
+    const completedByTrainer = countCompletedInPeriod(
+      completedBookings.map((booking) => ({
+        trainerUserId: booking.trainerUserId,
+        completedAt: booking.history[0]?.createdAt ?? booking.updatedAt,
+      })),
+      bounds.start,
+      bounds.end,
     );
 
     const runs = [];
     for (const t of trainers) {
       const sessions = completedByTrainer.get(t.userId) ?? 0;
-      const baseInr = 18_000;
-      const commissionInr = sessions * 450;
+      const baseInr = PAYROLL_BASE_INR;
+      const commissionInr = sessions * PAYROLL_SESSION_COMMISSION_INR;
       const existing = await this.prisma.trainerPayrollRun.findFirst({
         where: { gymId: tenant.id, trainerName: t.user.name, period },
       });
@@ -1559,7 +1595,6 @@ export class GymOpsService {
             data: {
               baseInr,
               commissionInr,
-              status: 'draft',
             },
           })
         : await this.prisma.trainerPayrollRun.create({

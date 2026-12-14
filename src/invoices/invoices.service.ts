@@ -6,11 +6,13 @@ import {
 import { Role } from '../auth/guards/roles.guard.js';
 import type { AuthUserPayload } from '../auth/auth.types.js';
 import { gymRole } from '../auth/guards/roles.guard.js';
+import { payrollPeriodRange, trainerNamesMatch } from '../gym-ops/payroll-period.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
   buildInvoicePdf,
   invoiceDocumentToHtml,
   type InvoiceDocument,
+  type InvoiceLine,
 } from './invoice-pdf.js';
 
 export type InvoiceDownloadResult = {
@@ -115,11 +117,17 @@ export class InvoicesService {
       `${doc.partyLabel}: ${doc.party.name}`,
       doc.party.detail ?? '',
       '',
-      ...doc.lines.map((l) => `${l.label}: INR ${l.amountInr}`),
+      ...doc.lines.map((l) => `${this.lineLabel(l)}: INR ${l.amountInr}`),
       '',
       `Total: INR ${doc.totalInr}`,
+      ...(doc.footerNotes ?? []),
     ];
     return lines.filter(Boolean).join('\n');
+  }
+
+  private lineLabel(line: InvoiceLine): string {
+    const qty = line.qty != null && line.qty !== 1 ? ` x ${line.qty}` : '';
+    return `${line.label}${qty}`;
   }
 
   private async paymentInvoice(
@@ -132,7 +140,7 @@ export class InvoicesService {
       where: { id: paymentId },
       include: { member: true, tenant: true, membershipPlan: true },
     });
-    if (!row || row.status !== 'paid')
+    if (!row || (row.status !== 'paid' && row.status !== 'refunded'))
       throw new NotFoundException('Payment not found');
     const admin = gymRole(user, Role.GYM_ADMIN, row.tenant.slug);
     const memberOk =
@@ -146,27 +154,30 @@ export class InvoicesService {
 
     const seller = await this.sellerForGym(row.gymId);
     const short = row.id.replace(/-/g, '').slice(0, 8).toUpperCase();
+    const refunded = row.refundedAmountInr ?? 0;
+    const lines: InvoiceLine[] = [
+      {
+        label: row.title,
+        detail: row.membershipPlan?.name ?? row.method,
+        amountInr: row.amountInr,
+      },
+    ];
+    if (refunded > 0) {
+      lines.push({ label: 'Refund', amountInr: -refunded });
+    }
     const doc: InvoiceDocument = {
       title: 'Tax invoice / Receipt',
       number: `${seller.prefix}-PAY-${short}`,
-      issuedOn: this.formatDate(row.updatedAt),
+      issuedOn: this.formatDate(row.createdAt),
       seller,
       partyLabel: 'Bill to',
       party: {
         name: row.member.name,
         detail: row.member.email,
       },
-      lines: [
-        {
-          label: row.title,
-          detail: row.membershipPlan?.name ?? row.method,
-          amountInr: row.amountInr,
-        },
-      ],
-      totalInr: row.amountInr,
-      footerNotes: row.refundedAmountInr
-        ? [`Refunded (partial/total): INR ${row.refundedAmountInr}`]
-        : undefined,
+      lines,
+      totalInr: row.amountInr - refunded,
+      footerNotes: refunded > 0 ? [`Status: ${row.status}`] : undefined,
     };
     return this.pack(doc, `invoice-payment-${short}`, format);
   }
@@ -196,11 +207,16 @@ export class InvoicesService {
     const items = Array.isArray(row.lineItems) ? row.lineItems : [];
     const lines = items.map((item: unknown) => {
       const o = item as Record<string, unknown>;
-      const label = String(o.name ?? o.label ?? 'Item');
+      const label = String(o.productName ?? o.name ?? o.label ?? 'Item');
       const qty = Number(o.qty ?? o.quantity ?? 1);
       const unit = Number(o.unitPriceInr ?? o.priceInr ?? 0);
       const amountInr = Number(o.amountInr ?? o.lineTotalInr ?? unit * qty);
-      return { label, qty, amountInr };
+      return {
+        label,
+        qty: Number.isFinite(qty) && qty > 0 ? qty : 1,
+        detail: Number.isFinite(unit) && unit > 0 ? `${unit} INR each` : undefined,
+        amountInr: Number.isFinite(amountInr) ? amountInr : 0,
+      };
     });
     if (!lines.length) {
       lines.push({
@@ -280,16 +296,28 @@ export class InvoicesService {
       include: { tenant: true },
     });
     if (!row) throw new NotFoundException('Payroll run not found');
-    if (!gymRole(user, Role.GYM_ADMIN, row.tenant.slug))
-      throw new ForbiddenException('Not allowed');
+    const slug = (gymSlug ?? '').trim().toLowerCase();
+    const admin = gymRole(user, Role.GYM_ADMIN, row.tenant.slug);
+    const trainerOk =
+      Boolean(gymRole(user, Role.TRAINER, slug)) &&
+      slug === row.tenant.slug &&
+      user.roles.some((r) => r.role === Role.TRAINER && r.gymId === row.gymId) &&
+      trainerNamesMatch(row.trainerName, user.name);
+    if (!admin && !trainerOk) throw new ForbiddenException('Not allowed');
 
     const seller = await this.sellerForGym(row.gymId);
     const short = row.id.replace(/-/g, '').slice(0, 8).toUpperCase();
     const total = row.baseInr + row.commissionInr;
+    let issuedOn = row.period;
+    try {
+      issuedOn = payrollPeriodRange(row.period).issuedOn;
+    } catch {
+      issuedOn = row.period;
+    }
     const doc: InvoiceDocument = {
       title: 'Salary payslip',
       number: `${seller.prefix}-SAL-${row.period.replace(/\s+/g, '-')}-${short}`,
-      issuedOn: this.formatDate(new Date()),
+      issuedOn,
       seller,
       partyLabel: 'Employee',
       party: { name: row.trainerName, detail: `Period: ${row.period}` },

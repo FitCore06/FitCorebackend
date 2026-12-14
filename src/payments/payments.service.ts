@@ -117,7 +117,7 @@ export class PaymentsService {
       where: {
         gymId: memberRole.gymId,
         memberUserId: user.id,
-        status: 'paid',
+        status: { in: ['paid', 'refunded'] },
       },
       orderBy: { createdAt: 'desc' },
       take: 20,
@@ -127,6 +127,7 @@ export class PaymentsService {
       id: r.id,
       title: r.title,
       amountInr: r.amountInr,
+      refundedAmountInr: r.refundedAmountInr,
       paidAt: formatWhen(r.createdAt),
     }));
   }
@@ -139,7 +140,7 @@ export class PaymentsService {
       where: {
         gymId: memberRole.gymId,
         memberUserId: user.id,
-        status: { in: ['paid', 'pending'] },
+        status: { in: ['paid', 'pending', 'refunded'] },
       },
       orderBy: { createdAt: 'desc' },
       take: 30,
@@ -149,6 +150,7 @@ export class PaymentsService {
       id: r.id,
       title: r.title,
       amountInr: r.amountInr,
+      refundedAmountInr: r.refundedAmountInr,
       method: r.method,
       status: r.status as PaymentStatus,
       at: formatWhen(r.createdAt),
@@ -834,7 +836,7 @@ export class PaymentsService {
       where: { id: paymentId },
       include: { tenant: true },
     });
-    if (!row || row.status !== 'paid')
+    if (!row || (row.status !== 'paid' && row.status !== 'refunded'))
       throw new NotFoundException('Receipt not found');
     return this.invoices.download(
       user,
