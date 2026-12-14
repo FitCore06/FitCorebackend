@@ -131,6 +131,7 @@ function workoutTodayFromPlan(ctx: MemberAiMemberContext): MemberAiChatLink {
 export function memberAiFallbackReply(
   input: string,
   ctx?: MemberAiMemberContext | null,
+  section?: string,
 ): MemberAiChatLink {
   const q = input.trim().toLowerCase();
   if (!q) {
@@ -284,7 +285,7 @@ export function memberAiFallbackReply(
   }
 
   if (ctx) {
-    const accountReply = tryMemberAccountContextReply(input, ctx);
+    const accountReply = tryMemberAccountContextReply(input, ctx, section);
     if (accountReply) return accountReply;
   }
 

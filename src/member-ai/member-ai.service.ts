@@ -48,11 +48,12 @@ export class MemberAiService {
     user: AuthUserPayload,
     message: string,
     history: { role: 'user' | 'assistant'; text: string }[] = [],
+    section?: string,
   ): Promise<MemberAiChatResult> {
     const trimmed = message.trim();
     const ctx = await this.memberContext.forUser(user);
 
-    const fb = athraAiFallbackReply(trimmed, ctx, history);
+    const fb = athraAiFallbackReply(trimmed, ctx, history, section);
 
     if (!trimmed) {
       return memberAiChatResult(fb, 'fallback');
@@ -73,10 +74,10 @@ export class MemberAiService {
       }
     }
 
-    const llm = await this.tryLlm(trimmed, history, ctx);
+    const llm = await this.tryLlm(trimmed, history, ctx, section);
     if (llm) {
       return memberAiChatResult(
-        { text: llm, href: athraAiLlmHref(trimmed, ctx) },
+        { text: llm, href: athraAiLlmHref(trimmed, ctx, section) },
         'llm',
       );
     }
@@ -117,12 +118,13 @@ export class MemberAiService {
     message: string,
     history: { role: 'user' | 'assistant'; text: string }[],
     ctx: AthraAiContext | null,
+    section?: string,
   ): Promise<string | null> {
     const apiKey = this.apiKey();
     if (!apiKey) return null;
 
     const contextBlock = ctx
-      ? `\n\n--- Live app context (quote exact figures) ---\n${this.memberContext.toFullPromptBlock(ctx)}`
+      ? `\n\n--- Live app context (quote exact figures) ---\n${this.memberContext.toFullPromptBlock(ctx, section)}`
       : '';
 
     const messages: { role: 'system' | 'user' | 'assistant'; content: string }[] =

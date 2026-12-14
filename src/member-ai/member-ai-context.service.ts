@@ -44,6 +44,13 @@ export type MemberAiMemberContext = {
   proteinConsumedG: number;
   mealsChecked: number;
   mealsTotal: number;
+  openIssuesCount?: number;
+  recentIssues?: { subject: string; status: string; category: string }[];
+  pendingPaymentsCount?: number;
+  pendingPaymentsInr?: number;
+  upcomingBookings?: { trainerName: string; startAtLabel: string; status: string }[];
+  checkInsCount?: number;
+  lastCheckInAt?: string | null;
 };
 
 function round1(n: number): number {
@@ -154,12 +161,7 @@ export class MemberAiContextService {
       };
     }
     if (role === Role.TRAINER) {
-      const clients = await this.assignments.listTrainerClients(user);
-      const trainer: AthraAiTrainerContext = {
-        trainerName: userName,
-        gymName: bind?.gymName ?? 'Gym',
-        clients,
-      };
+      const trainer = await this.buildTrainerContext(user, bind?.gymId, bind?.gymName);
       return { role, userName, member: null, trainer, owner: null };
     }
     const owner = await this.buildOwnerContext(user, bind?.gymId, bind?.gymSlug);
@@ -172,9 +174,11 @@ export class MemberAiContextService {
     };
   }
 
-  toFullPromptBlock(ctx: AthraAiContext): string {
+  toFullPromptBlock(ctx: AthraAiContext, section?: string): string {
+    const sectionHeader = section?.trim() ? `Current app section: ${section.trim()}` : '';
     if (ctx.role === Role.MEMBER && ctx.member) {
-      return this.toPromptBlock(ctx.member);
+      const base = this.toPromptBlock(ctx.member);
+      return sectionHeader ? `${sectionHeader}\n${base}` : base;
     }
     if (ctx.role === Role.TRAINER && ctx.trainer) {
       const t = ctx.trainer;
@@ -182,34 +186,109 @@ export class MemberAiContextService {
         .slice(0, 20)
         .map((c) => `- ${c.name} (${c.email})`)
         .join('\n');
+      const schedule = (t.scheduleBlocks ?? [])
+        .slice(0, 15)
+        .map((b) => `- ${b.timeLabel}: ${b.title} (${b.blockType})`)
+        .join('\n');
+      const bookings = (t.bookings ?? [])
+        .slice(0, 15)
+        .map((b) => `- ${b.memberName} @ ${b.startAtLabel} (${b.status})`)
+        .join('\n');
       return [
+        ...(sectionHeader ? [sectionHeader] : []),
         `Trainer: ${t.trainerName}`,
         `Gym: ${t.gymName}`,
         `Assigned members (${t.clients.length}):`,
         names || '- none',
-        'Answer using this roster. App areas: /m/clients, /m/schedule, /m/trainer-plans, /m/messages.',
+        schedule ? `Schedule blocks:\n${schedule}` : 'Schedule blocks: none',
+        bookings ? `Session bookings:\n${bookings}` : 'Session bookings: none',
+        `Pending leave requests: ${t.pendingLeaveCount ?? 0}`,
+        `Member feedback: ${t.feedbackCount ?? 0} reviews${t.feedbackAvg != null ? ` (avg ${t.feedbackAvg}★)` : ''}`,
+        'Answer using this live account data. App areas: /m/clients, /m/schedule, /m/trainer-plans, /m/messages.',
       ].join('\n');
     }
     if (ctx.role === Role.GYM_ADMIN && ctx.owner) {
       const o = ctx.owner;
+      const trainers = o.trainers ?? [];
+      const issues = o.issues ?? [];
+      const equipment = o.equipment ?? [];
+      const crmLeads = o.crmLeads ?? [];
+      const bookings = o.bookings ?? [];
+      const feedback = o.recentFeedback ?? [];
+      const branches = o.branches ?? [];
+      const plans = o.membershipPlans ?? [];
       return [
+        ...(sectionHeader ? [sectionHeader] : []),
         `Gym owner: ${ctx.userName}`,
         `Gym: ${o.gymName} (${o.gymSlug})`,
-        `Member accounts: ${o.totalMembers}`,
-        `Roster — active: ${o.membersActive}, trial: ${o.membersTrial}, expired: ${o.membersExpired}, frozen: ${o.membersFrozen}, unassigned: ${o.membersUnassigned}`,
-        `Check-ins today: ${o.checkInsToday}`,
+        `Trainers (${trainers.length}): ${
+          trainers.length
+            ? trainers
+                .map(
+                  (tr) =>
+                    `${tr.name} (${tr.specialty}, ${tr.floorStatus}, ${tr.clientsCount} clients)`,
+                )
+                .join('; ')
+            : 'none'
+        }`,
+        `Member accounts: ${o.totalMembers} (active: ${o.membersActive}, trial: ${o.membersTrial}, expired: ${o.membersExpired}, frozen: ${o.membersFrozen}, unassigned: ${o.membersUnassigned})`,
+        `Check-ins today: ${o.checkInsToday}${o.checkInsTodayNames.length ? ` (${o.checkInsTodayNames.join(', ')})` : ''}`,
         `Pending payments: ${o.pendingPaymentsCount} (₹${o.outstandingInr} outstanding)`,
-        `Revenue MTD: ₹${o.revenueMtdInr}`,
+        `Revenue MTD: ₹${o.revenueMtdInr}; Supplement sales MTD: ₹${o.supplementSalesMtdInr ?? 0}; Other expenses MTD: ₹${o.otherExpensesMtdInr ?? 0}`,
+        `Payroll runs: ${o.payrollPendingCount ?? 0} pending (total ₹${o.payrollTotalInr ?? 0})`,
         `Memberships expiring in 7 days: ${o.expiringMemberships7d}`,
+        `Open member issues: ${o.openIssuesCount ?? 0}${
+          issues.length
+            ? `\n${issues
+                .slice(0, 12)
+                .map(
+                  (i) =>
+                    `- [${i.status}] ${i.memberName}: ${i.subject} (${i.category}${i.equipmentName ? `, ${i.equipmentName}` : ''})`,
+                )
+                .join('\n')}`
+            : ''
+        }`,
+        `Equipment (${equipment.length}): ${
+          equipment.length
+            ? equipment
+                .slice(0, 15)
+                .map((e) => `${e.name} [${e.status}, ${e.branch}]`)
+                .join('; ')
+            : 'none'
+        }`,
+        `CRM leads (${o.crmLeadsCount ?? 0}), Trial leads (${o.trialLeadsCount ?? 0})${
+          crmLeads.length
+            ? `: ${crmLeads
+                .slice(0, 10)
+                .map((l) => `${l.name} (${l.stage})`)
+                .join('; ')}`
+            : ''
+        }`,
+        `Bookings (${bookings.length}): ${
+          bookings.length
+            ? bookings
+                .slice(0, 10)
+                .map((b) => `${b.memberName} w/ ${b.trainerName} @ ${b.startAtLabel} (${b.status})`)
+                .join('; ')
+            : 'none'
+        }`,
+        `Trainer feedback: ${o.feedbackCount ?? 0} reviews${o.feedbackAvg != null ? ` (avg ${o.feedbackAvg}★)` : ''}${
+          feedback.length
+            ? ` — latest: ${feedback
+                .slice(0, 5)
+                .map((f) => `${f.trainerName} ${f.rating}★ by ${f.memberName}`)
+                .join('; ')}`
+            : ''
+        }`,
+        `Trainer leave requests pending: ${o.pendingTrainerLeavesCount ?? 0}`,
+        `Branches (${branches.length}): ${branches.map((b) => `${b.name} (${b.status})`).join(', ') || 'none'}`,
+        `Membership plans (${plans.length}): ${plans.map((p) => `${p.name} ₹${p.priceInr}/${p.durationLabel}`).join(', ') || 'none'}`,
         o.pendingPayments.length
           ? `Pending payments:\n${o.pendingPayments
               .slice(0, 15)
               .map((p) => `- ${p.memberName}: ₹${p.amountInr}`)
               .join('\n')}`
           : 'Pending payments: none',
-        o.checkInsTodayNames.length
-          ? `Check-ins today (names): ${o.checkInsTodayNames.join(', ')}`
-          : 'Check-ins today: none yet',
         o.roster.length
           ? `Member roster (quote exact names/status/plan):\n${o.roster
               .slice(0, 40)
@@ -219,11 +298,70 @@ export class MemberAiContextService {
               )
               .join('\n')}`
           : 'Member roster: empty',
-        'When user asks for names, list from roster above — do not give only counts.',
-        'App areas: /dashboard, /members, /payments, /trainers, /notifications.',
+        'Answer strictly for the user’s specific question and current section using exact figures/names above.',
       ].join('\n');
     }
     return '';
+  }
+
+  private async buildTrainerContext(
+    user: AuthUserPayload,
+    gymId: string | undefined,
+    gymName: string | undefined,
+  ): Promise<AthraAiTrainerContext> {
+    const clients = await this.assignments.listTrainerClients(user);
+    if (!gymId) {
+      return {
+        trainerName: user.name?.trim() || 'Trainer',
+        gymName: gymName ?? 'Gym',
+        clients,
+      };
+    }
+
+    const [scheduleBlocks, bookings, pendingLeaveCount, feedbackRows, feedbackAgg] =
+      await Promise.all([
+        this.prisma.trainerScheduleBlock.findMany({
+          where: { gymId, trainerUserId: user.id },
+          orderBy: { sortOrder: 'asc' },
+          take: 20,
+          select: { timeLabel: true, title: true, blockType: true, durationMin: true },
+        }),
+        this.prisma.sessionBooking.findMany({
+          where: { gymId, trainerUserId: user.id },
+          orderBy: { createdAt: 'desc' },
+          take: 15,
+          include: { member: { select: { name: true } } },
+        }),
+        this.prisma.trainerLeaveRequest.count({
+          where: { gymId, trainerUserId: user.id, status: 'pending' },
+        }),
+        this.prisma.trainerFeedback.count({
+          where: { gymId, trainerUserId: user.id },
+        }),
+        this.prisma.trainerFeedback.aggregate({
+          where: { gymId, trainerUserId: user.id },
+          _avg: { rating: true },
+        }),
+      ]);
+
+    return {
+      trainerName: user.name?.trim() || 'Trainer',
+      gymName: gymName ?? 'Gym',
+      clients,
+      scheduleBlocks,
+      bookings: bookings.map((b) => ({
+        memberName: b.member.name,
+        trainerName: user.name?.trim() || 'Trainer',
+        startAtLabel: b.startAtLabel,
+        status: b.status,
+      })),
+      pendingLeaveCount,
+      feedbackCount: feedbackRows,
+      feedbackAvg:
+        feedbackAgg._avg.rating != null
+          ? Number(feedbackAgg._avg.rating.toFixed(1))
+          : null,
+    };
   }
 
   private async buildOwnerContext(
@@ -247,6 +385,25 @@ export class MemberAiContextService {
       expiringMemberships7d,
       tenant,
       pendingRows,
+      trainerRoles,
+      trainerProfiles,
+      trainerClientCounts,
+      openIssuesCount,
+      issueRows,
+      equipmentRows,
+      crmLeadsCount,
+      crmLeadRows,
+      trialLeadsCount,
+      bookingRows,
+      feedbackAgg,
+      feedbackCount,
+      feedbackRows,
+      expensesMtd,
+      supplementsMtd,
+      payrollRuns,
+      branches,
+      membershipPlans,
+      pendingTrainerLeavesCount,
     ] = await Promise.all([
       loadGymRoster(this.prisma, gymId),
       this.prisma.memberCheckIn.findMany({
@@ -277,14 +434,118 @@ export class MemberAiContextService {
           endsAt: { gte: today, lte: horizon7 },
         },
       }),
-      this.prisma.tenant.findUnique({ where: { id: gymId } }),
+      this.prisma.tenant.findUnique({ where: { id: gymId }, select: { name: true } }),
       this.prisma.gymPayment.findMany({
         where: { gymId, status: 'pending' },
         include: { member: { select: { name: true } } },
         orderBy: { createdAt: 'desc' },
         take: 20,
       }),
+      this.prisma.userTenantRole.findMany({
+        where: { gymId, role: Role.TRAINER },
+        include: { user: { select: { id: true, name: true, email: true } } },
+      }),
+      this.prisma.trainerProfile.findMany({
+        where: { gymId },
+        select: { userId: true, specialty: true, floorStatus: true },
+      }),
+      this.prisma.memberTrainerAssignment.groupBy({
+        by: ['trainerUserId'],
+        where: { gymId, active: true },
+        _count: { _all: true },
+      }),
+      this.prisma.memberIssue.count({
+        where: { gymId, status: 'open' },
+      }),
+      this.prisma.memberIssue.findMany({
+        where: { gymId },
+        include: { member: { select: { name: true } } },
+        orderBy: { createdAt: 'desc' },
+        take: 15,
+      }),
+      this.prisma.gymEquipment.findMany({
+        where: { gymId },
+        select: { name: true, branch: true, status: true, nextServiceLabel: true },
+        take: 30,
+      }),
+      this.prisma.crmLead.count({ where: { gymId } }),
+      this.prisma.crmLead.findMany({
+        where: { gymId },
+        select: { name: true, stage: true, source: true, nextAction: true },
+        orderBy: { updatedAt: 'desc' },
+        take: 15,
+      }),
+      this.prisma.trialLead.count({ where: { gymId } }),
+      this.prisma.sessionBooking.findMany({
+        where: { gymId },
+        include: {
+          member: { select: { name: true } },
+          trainer: { select: { name: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 15,
+      }),
+      this.prisma.trainerFeedback.aggregate({
+        where: { gymId },
+        _avg: { rating: true },
+      }),
+      this.prisma.trainerFeedback.count({ where: { gymId } }),
+      this.prisma.trainerFeedback.findMany({
+        where: { gymId },
+        include: {
+          member: { select: { name: true } },
+          trainer: { select: { name: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 10,
+      }),
+      this.prisma.gymOtherExpense.aggregate({
+        where: { gymId, paidAt: { gte: monthStart } },
+        _sum: { amountInr: true },
+      }),
+      this.prisma.gymSupplementSale.aggregate({
+        where: { gymId, createdAt: { gte: monthStart } },
+        _sum: { amountInr: true },
+      }),
+      this.prisma.trainerPayrollRun.findMany({
+        where: { gymId },
+        select: { baseInr: true, commissionInr: true, status: true },
+      }),
+      this.prisma.branch.findMany({
+        where: { gymId },
+        select: { name: true, status: true },
+      }),
+      this.prisma.gymMembershipPlan.findMany({
+        where: { gymId },
+        select: { name: true, durationLabel: true, priceInr: true },
+      }),
+      this.prisma.trainerLeaveRequest.count({
+        where: { gymId, status: 'pending' },
+      }),
     ]);
+
+    const profileByTrainer = new Map(trainerProfiles.map((p) => [p.userId, p]));
+    const clientsByTrainer = new Map(
+      trainerClientCounts.map((c) => [c.trainerUserId, c._count._all]),
+    );
+    const trainers = trainerRoles.map((r) => {
+      const p = profileByTrainer.get(r.userId);
+      return {
+        name: r.user.name,
+        email: r.user.email,
+        specialty: p?.specialty ?? 'General fitness',
+        floorStatus: p?.floorStatus ?? 'off',
+        clientsCount: clientsByTrainer.get(r.userId) ?? 0,
+      };
+    });
+
+    const payrollPendingCount = payrollRuns.filter(
+      (p) => p.status.toLowerCase() !== 'paid',
+    ).length;
+    const payrollTotalInr = payrollRuns.reduce(
+      (sum, p) => sum + p.baseInr + p.commissionInr,
+      0,
+    );
 
     const roster = rosterSnap.tally;
     const checkInNames: string[] = [];
@@ -316,6 +577,43 @@ export class MemberAiContextService {
         amountInr: p.amountInr,
       })),
       checkInsTodayNames: checkInNames,
+      trainers,
+      openIssuesCount,
+      issues: issueRows.map((i) => ({
+        memberName: i.member.name,
+        category: i.category,
+        subject: i.subject,
+        status: i.status,
+        equipmentName: i.equipmentName,
+      })),
+      equipment: equipmentRows,
+      crmLeadsCount,
+      crmLeads: crmLeadRows,
+      trialLeadsCount,
+      bookings: bookingRows.map((b) => ({
+        memberName: b.member.name,
+        trainerName: b.trainer.name,
+        startAtLabel: b.startAtLabel,
+        status: b.status,
+      })),
+      feedbackCount,
+      feedbackAvg:
+        feedbackAgg._avg.rating != null
+          ? Number(feedbackAgg._avg.rating.toFixed(1))
+          : null,
+      recentFeedback: feedbackRows.map((f) => ({
+        trainerName: f.trainer.name,
+        memberName: f.member.name,
+        rating: f.rating,
+        feedbackText: f.feedbackText,
+      })),
+      otherExpensesMtdInr: expensesMtd._sum.amountInr ?? 0,
+      supplementSalesMtdInr: supplementsMtd._sum.amountInr ?? 0,
+      payrollPendingCount,
+      payrollTotalInr,
+      branches,
+      membershipPlans,
+      pendingTrainerLeavesCount,
     };
   }
 
@@ -389,11 +687,41 @@ export class MemberAiContextService {
         exercises: [],
       };
 
-    const membership = await this.prisma.memberMembership.findFirst({
-      where: { gymId, memberUserId: user.id },
-      orderBy: { updatedAt: 'desc' },
-      select: { status: true, endsAt: true },
-    });
+    const [membership, recentIssues, pendingPayments, upcomingBookings, checkInsCount, lastCheckIn] =
+      await Promise.all([
+        this.prisma.memberMembership.findFirst({
+          where: { gymId, memberUserId: user.id },
+          orderBy: { updatedAt: 'desc' },
+          select: { status: true, endsAt: true },
+        }),
+        this.prisma.memberIssue.findMany({
+          where: { gymId, memberUserId: user.id },
+          orderBy: { createdAt: 'desc' },
+          take: 5,
+          select: { subject: true, status: true, category: true },
+        }),
+        this.prisma.gymPayment.aggregate({
+          where: { gymId, memberUserId: user.id, status: 'pending' },
+          _count: { _all: true },
+          _sum: { amountInr: true },
+        }),
+        this.prisma.sessionBooking.findMany({
+          where: { gymId, memberUserId: user.id, status: { not: 'cancelled' } },
+          include: { trainer: { select: { name: true } } },
+          orderBy: { createdAt: 'desc' },
+          take: 5,
+        }),
+        this.prisma.memberCheckIn.count({
+          where: { gymId, memberUserId: user.id },
+        }),
+        this.prisma.memberCheckIn.findFirst({
+          where: { gymId, memberUserId: user.id },
+          orderBy: { checkInAt: 'desc' },
+          select: { checkInAt: true },
+        }),
+      ]);
+
+    const openIssuesCount = recentIssues.filter((i) => i.status === 'open').length;
 
     return {
       memberName: user.name?.trim() || 'Member',
@@ -422,6 +750,19 @@ export class MemberAiContextService {
       proteinConsumedG,
       mealsChecked: mealMacros.mealCount,
       mealsTotal: dietPlan?.meals?.length ?? 0,
+      openIssuesCount,
+      recentIssues,
+      pendingPaymentsCount: pendingPayments._count._all,
+      pendingPaymentsInr: pendingPayments._sum.amountInr ?? 0,
+      upcomingBookings: upcomingBookings.map((b) => ({
+        trainerName: b.trainer.name,
+        startAtLabel: b.startAtLabel,
+        status: b.status,
+      })),
+      checkInsCount,
+      lastCheckInAt: lastCheckIn?.checkInAt
+        ? lastCheckIn.checkInAt.toISOString().slice(0, 10)
+        : null,
     };
   }
 
@@ -459,6 +800,30 @@ export class MemberAiContextService {
         `protein ${ctx.proteinConsumedG} / ${ctx.proteinGoalG} g; ` +
         `meals checked ${ctx.mealsChecked} / ${ctx.mealsTotal}`,
     );
+    if ((ctx.pendingPaymentsCount ?? 0) > 0) {
+      lines.push(
+        `Pending payments: ${ctx.pendingPaymentsCount} (₹${ctx.pendingPaymentsInr ?? 0})`,
+      );
+    }
+    if ((ctx.recentIssues?.length ?? 0) > 0) {
+      lines.push(
+        `Reported issues (${ctx.openIssuesCount ?? 0} open): ${ctx.recentIssues!
+          .map((i) => `${i.subject} [${i.status}]`)
+          .join('; ')}`,
+      );
+    }
+    if ((ctx.upcomingBookings?.length ?? 0) > 0) {
+      lines.push(
+        `Bookings: ${ctx.upcomingBookings!
+          .map((b) => `${b.trainerName} @ ${b.startAtLabel} (${b.status})`)
+          .join('; ')}`,
+      );
+    }
+    if ((ctx.checkInsCount ?? 0) > 0) {
+      lines.push(
+        `Check-ins: ${ctx.checkInsCount} total${ctx.lastCheckInAt ? ` (latest ${ctx.lastCheckInAt})` : ''}`,
+      );
+    }
     lines.push(
       'Use this data when they ask what to train today. If rest day, suggest light mobility/steps, not heavy lifting.',
     );

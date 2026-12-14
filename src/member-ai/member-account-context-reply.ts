@@ -36,7 +36,7 @@ export function looksLikeMemberAccountQuestion(q: string): boolean {
       s,
     ) || /\bwho am i\b/.test(s);
   const accountTopic =
-    /\b(name|naam|gym|trainer|coach|plan|membership|billing|dues|payment|calorie|calories|protein|diet|meal|khana|workout|train|exercise|check-in|check in|qr|profile|email|status|expire|expired|active|streak|attendance)\b/.test(
+    /\b(name|naam|gym|trainer|coach|plan|membership|billing|dues|payment|calorie|calories|protein|diet|meal|khana|workout|train|exercise|check-in|check in|qr|profile|email|status|expire|expired|active|streak|attendance|issue|issues|complaint|booking|bookings|session)\b/.test(
       s,
     );
   const asks =
@@ -95,13 +95,85 @@ function memberAccountBriefSnapshot(ctx: MemberAiMemberContext): string {
   );
 }
 
+function memberSectionReply(
+  ctx: MemberAiMemberContext,
+  section?: string,
+): MemberAiChatLink | null {
+  const s = (section ?? '').trim().split('?')[0]?.toLowerCase().replace(/\/+$/, '') ?? '';
+  if (!s) return null;
+  if (s.startsWith('/m/report-issue')) {
+    const issues = ctx.recentIssues ?? [];
+    if (!issues.length) {
+      return {
+        text: `No issues reported on your account at ${ctx.gymName}.`,
+        href: '/m/report-issue',
+      };
+    }
+    return {
+      text: clip(
+        `Your reported issues (${ctx.openIssuesCount ?? 0} open):\n${issues
+          .map((i) => `• [${i.status}] ${i.subject} (${i.category})`)
+          .join('\n')}`,
+      ),
+      href: '/m/report-issue',
+    };
+  }
+  if (s.startsWith('/m/bookings')) {
+    const bookings = ctx.upcomingBookings ?? [];
+    if (!bookings.length) {
+      return {
+        text: `No trainer session bookings on your account at ${ctx.gymName} yet.`,
+        href: '/m/bookings',
+      };
+    }
+    return {
+      text: clip(
+        `Your session bookings (${bookings.length}):\n${bookings
+          .map((b) => `• ${b.trainerName} @ ${b.startAtLabel} (${b.status})`)
+          .join('\n')}`,
+      ),
+      href: '/m/bookings',
+    };
+  }
+  if (s.startsWith('/m/billing')) {
+    const status = ctx.membershipStatus ?? 'unknown';
+    const ends = ctx.membershipEnds ? `, ends ${ctx.membershipEnds}` : '';
+    const due =
+      (ctx.pendingPaymentsCount ?? 0) > 0
+        ? ` Pending payments: ${ctx.pendingPaymentsCount} (₹${ctx.pendingPaymentsInr ?? 0}).`
+        : ' No pending payments.';
+    return {
+      text: clip(`Membership at ${ctx.gymName}: ${status}${ends}.${due}`),
+      href: '/m/billing',
+    };
+  }
+  if (s.startsWith('/m/check-in')) {
+    return {
+      text: clip(
+        `Check-ins at ${ctx.gymName}: ${ctx.checkInsCount ?? 0} total` +
+          `${ctx.lastCheckInAt ? ` (latest ${ctx.lastCheckInAt})` : ''}. ` +
+          `Membership status: ${ctx.membershipStatus ?? 'unknown'}.`,
+      ),
+      href: '/m/check-in',
+    };
+  }
+  return null;
+}
+
 /** Answer from live member context without adding a new intent per phrase. */
 export function tryMemberAccountContextReply(
   input: string,
   ctx: MemberAiMemberContext,
+  section?: string,
 ): MemberAiChatLink | null {
   const q = input.trim().toLowerCase();
-  if (!looksLikeMemberAccountQuestion(q)) return null;
+  const hasSection = Boolean(section?.trim());
+  const genericContextualAsk =
+    hasSection &&
+    /\b(here|yaha|yahan|this page|this section|status|details?|summary|list|dikhao|batao|batado|kya hai|kitne|kitna)\b/.test(
+      q,
+    );
+  if (!looksLikeMemberAccountQuestion(q) && !genericContextualAsk) return null;
 
   const lines: string[] = [];
 
@@ -134,6 +206,34 @@ export function tryMemberAccountContextReply(
     const status = ctx.membershipStatus ?? 'unknown';
     const ends = ctx.membershipEnds ? ` Ends ${ctx.membershipEnds}.` : '';
     lines.push(`Membership: ${status}.${ends}`);
+  }
+  if (/\b(payment|dues|pending|bill|billing|invoice)\b/.test(q)) {
+    lines.push(
+      (ctx.pendingPaymentsCount ?? 0) > 0
+        ? `Pending payments: ${ctx.pendingPaymentsCount} (₹${ctx.pendingPaymentsInr ?? 0}).`
+        : 'No pending payments on your account.',
+    );
+  }
+  if (/\b(issue|issues|complaint|shikayat|ticket)\b/.test(q)) {
+    const issues = ctx.recentIssues ?? [];
+    lines.push(
+      issues.length
+        ? `Your issues (${ctx.openIssuesCount ?? 0} open): ${issues.map((i) => `${i.subject} [${i.status}]`).join('; ')}.`
+        : 'No issues reported on your account.',
+    );
+  }
+  if (/\b(booking|bookings|session|appointment)\b/.test(q) && !/\bworkout\b/.test(q)) {
+    const bookings = ctx.upcomingBookings ?? [];
+    lines.push(
+      bookings.length
+        ? `Bookings: ${bookings.map((b) => `${b.trainerName} @ ${b.startAtLabel} (${b.status})`).join('; ')}.`
+        : 'No trainer session bookings on your account yet.',
+    );
+  }
+  if (/\b(check-in|check in|attendance|qr)\b/.test(q)) {
+    lines.push(
+      `Check-ins: ${ctx.checkInsCount ?? 0} total${ctx.lastCheckInAt ? ` (latest ${ctx.lastCheckInAt})` : ''}.`,
+    );
   }
   if (
     asksWorkoutTodayQuestion(q) ||
@@ -168,6 +268,8 @@ export function tryMemberAccountContextReply(
   }
 
   if (!lines.length) {
+    const secReply = memberSectionReply(ctx, section);
+    if (secReply) return secReply;
     return {
       text: memberAccountBriefSnapshot(ctx),
       href: '/m/home',

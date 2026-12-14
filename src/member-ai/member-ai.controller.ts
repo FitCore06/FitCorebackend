@@ -21,6 +21,11 @@ export class MemberAiController {
   @Roles(Role.MEMBER, Role.TRAINER, Role.GYM_ADMIN)
   @Throttle({ default: { limit: 24, ttl: 60_000 } })
   chat(@Req() req: AuthedRequest, @Body() body: MemberAiChatDto) {
-    return this.memberAi.chat(req.user, body.message, body.history ?? []);
+    return this.memberAi.chat(
+      req.user,
+      body.message,
+      body.history ?? [],
+      body.section,
+    );
   }
 }

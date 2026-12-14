@@ -29,4 +29,9 @@ export class MemberAiChatDto {
   @ValidateNested({ each: true })
   @Type(() => MemberAiChatTurnDto)
   history?: MemberAiChatTurnDto[];
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(160)
+  section?: string;
 }

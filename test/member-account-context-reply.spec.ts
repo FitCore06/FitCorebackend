@@ -29,6 +29,17 @@ const ctx = {
   proteinConsumedG: 80,
   mealsChecked: 2,
   mealsTotal: 5,
+  openIssuesCount: 1,
+  recentIssues: [
+    { subject: 'Locker key broken', status: 'open', category: 'facility' },
+  ],
+  pendingPaymentsCount: 1,
+  pendingPaymentsInr: 1500,
+  upcomingBookings: [
+    { trainerName: 'Priya', startAtLabel: 'Wed 6:00 PM', status: 'confirmed' },
+  ],
+  checkInsCount: 7,
+  lastCheckInAt: '2025-12-14',
 };
 
 describe('member account context (no per-phrase intents)', () => {
@@ -47,5 +58,21 @@ describe('member account context (no per-phrase intents)', () => {
     expect(r?.text).toMatch(/Gaurav/);
     expect(r?.text).toMatch(/Priya/);
     expect(r?.text).toMatch(/1200/);
+  });
+
+  it('answers member section questions for issues, bookings, and pending payments', () => {
+    const issue = tryMemberAccountContextReply('what is my issue status?', ctx);
+    expect(issue?.text).toMatch(/Locker key broken/i);
+
+    const booking = tryMemberAccountContextReply('my bookings?', ctx);
+    expect(booking?.text).toMatch(/Wed 6:00 PM/i);
+
+    const section = tryMemberAccountContextReply(
+      'yaha kya status hai?',
+      ctx,
+      '/m/billing',
+    );
+    expect(section?.text).toMatch(/1500/);
+    expect(section?.href).toBe('/m/billing');
   });
 });

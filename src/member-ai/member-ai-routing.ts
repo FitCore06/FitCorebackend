@@ -67,28 +67,50 @@ export function memberPreferFallbackBeforeLlm(
 export function athraAiLlmHref(
   message: string,
   ctx: AthraAiContext | null,
+  section?: string,
 ): string {
   const q = message.trim().toLowerCase();
+  const normSection =
+    section?.trim().split('?')[0]?.toLowerCase().replace(/\/+$/, '') ?? '';
   if (!ctx) return '/m/support';
 
   if (ctx.role === Role.GYM_ADMIN) {
+    if (/issue|complaint|shikayat|ticket/.test(q)) return '/member-issues';
+    if (/equipment|machine|treadmill/.test(q)) return '/equipment';
+    if (/crm|lead|trial|enquiry/.test(q)) return '/crm';
+    if (/booking|session|appointment/.test(q)) return '/bookings';
+    if (/feedback|rating|review/.test(q)) return '/trainer-feedback';
+    if (/expense|kharcha/.test(q)) return '/other-expenses';
+    if (/payroll|salary/.test(q)) return '/payroll';
+    if (/supplement/.test(q)) return '/supplement-sales';
+    if (/finance/.test(q)) return '/finance';
+    if (/branch/.test(q)) return '/branches';
     if (/payment|dues|pending|upi|revenue|outstanding/.test(q)) {
       return '/payments';
     }
     if (/check-in|check in|attendance|floor/.test(q)) return '/attendance';
-    if (/\btrainer\b|assign/.test(q)) return '/trainers';
+    if (/\btrain+e*r+s?\b|\btrainner+s?\b|\bcoach\b|assign/.test(q)) {
+      return '/trainers';
+    }
     if (/member|roster|expired|membership/.test(q)) return '/members';
+    if (normSection.startsWith('/') && !normSection.startsWith('/m/')) {
+      return normSection;
+    }
     return '/dashboard';
   }
 
   if (ctx.role === Role.TRAINER) {
-    if (/schedule|session|booking|calendar/.test(q)) return '/m/schedule';
+    if (/schedule|session|booking|calendar|leave/.test(q)) return '/m/schedule';
+    if (/feedback|rating|review/.test(q)) return '/m/trainer-feedback';
     if (/plan|workout|diet|template/.test(q)) return '/m/trainer-plans';
     if (/message|chat|\bdm\b/.test(q)) return '/m/messages';
+    if (normSection.startsWith('/m/')) return normSection;
     return '/m/clients';
   }
 
   if (isMyAccountNameQuestion(q)) return '/m/profile';
+  if (/issue|complaint|shikayat/.test(q)) return '/m/report-issue';
+  if (/booking|session/.test(q) && !/workout/.test(q)) return '/m/bookings';
   if (isTrainerNameQuestion(q) || /message|chat|\bdm\b/.test(q)) {
     return '/m/messages';
   }
@@ -105,11 +127,12 @@ export function athraAiLlmHref(
   if (
     isMembershipAccountQuestion(q) ||
     isMembershipRenewHowTo(q) ||
-    /billing|membership|renew/.test(q)
+    /billing|membership|renew|payment|dues/.test(q)
   ) {
     return '/m/billing';
   }
   if (/check-in|check in|attendance|\bqr\b/.test(q)) return '/m/check-in';
   if (/stats|progress|graph|\bpr\b/.test(q)) return '/m/plans?tab=stats';
+  if (normSection.startsWith('/m/')) return normSection;
   return '/m/support';
 }
