@@ -1,3 +1,24 @@
+/** Signed-in user’s own name (not trainer / member roster names). */
+export function isMyAccountNameQuestion(q: string): boolean {
+  const s = q.trim().toLowerCase();
+  if (!s || isTrainerNameQuestion(s)) return false;
+  if (
+    /\bmy name\b/.test(s) ||
+    /\bwhat(?:'s| is) my name\b/.test(s) ||
+    /\bwho am i\b/.test(s)
+  ) {
+    return true;
+  }
+  if (/mera naam|mera name|naam kya hai|name kya hai/.test(s)) return true;
+  if (/\b(name|naam)\b/.test(s) && /\b(my|mera|meri|mine)\b/.test(s)) {
+    if (/\btrain/.test(s)) return false;
+    return (
+      /\b(what|who|kya|kaun|tell|batao|batado)\b/.test(s) || s.includes('?')
+    );
+  }
+  return false;
+}
+
 /** Avoid matching “trainer” / “trainner” as “train”. */
 export function isTrainerNameQuestion(q: string): boolean {
   const s = q.trim().toLowerCase();

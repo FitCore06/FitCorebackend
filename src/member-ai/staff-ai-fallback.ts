@@ -5,6 +5,15 @@ import type {
   AthraAiOwnerContext,
   AthraAiTrainerContext,
 } from './athra-ai-context.types.js';
+import { isMyAccountNameQuestion } from './member-ai-intent.js';
+import {
+  buildOwnerAccountAnswer,
+  buildTrainerAccountAnswer,
+  isGenericOwnerFallbackReply,
+  isGenericTrainerFallbackReply,
+  looksLikeOwnerAccountQuestion,
+  looksLikeTrainerAccountQuestion,
+} from './staff-account-context-reply.js';
 import {
   memberAiFallbackReply,
   type MemberAiChatLink,
@@ -177,6 +186,10 @@ function trainerFallback(
       href: '/m/messages',
     };
   }
+
+  const trainerAccount = buildTrainerAccountAnswer(input, ctx);
+  if (trainerAccount) return trainerAccount;
+
   return {
     text: clip(
       `${ctx.trainerName}, ask about your client list, schedule, plans, or messaging. ` +
@@ -317,6 +330,10 @@ function ownerFallback(
       href: '/dashboard',
     };
   }
+
+  const ownerAccount = buildOwnerAccountAnswer(input, ctx, history);
+  if (ownerAccount) return ownerAccount;
+
   return {
     text: clip(
       `Ask about members, payments, check-ins, expired plans, or expiring soon. ` +
@@ -330,15 +347,34 @@ function ownerFallback(
 export function staffPreferFallbackBeforeLlm(
   ctx: AthraAiContext,
   link: MemberAiChatLink,
+  message = '',
 ): boolean {
-  const t = link.text.trim();
+  const q = message.trim().toLowerCase();
   if (ctx.role === Role.GYM_ADMIN) {
-    return !t.startsWith('Ask about members, payments');
+    if (isGenericOwnerFallbackReply(link)) return false;
+    if (q && looksLikeOwnerAccountQuestion(q)) return true;
+    return true;
   }
   if (ctx.role === Role.TRAINER) {
-    return !t.includes('ask about your client list');
+    if (isGenericTrainerFallbackReply(link)) return false;
+    if (q && looksLikeTrainerAccountQuestion(q)) return true;
+    return true;
   }
   return false;
+}
+
+function signedInUserNameReply(ctx: AthraAiContext): MemberAiChatLink {
+  const gym =
+    ctx.owner?.gymName ??
+    ctx.trainer?.gymName ??
+    ctx.member?.gymName ??
+    'your gym';
+  const href =
+    ctx.role === Role.GYM_ADMIN ? '/dashboard' : '/m/profile';
+  return {
+    text: clip(`You’re signed in as ${ctx.userName} at ${gym}.`),
+    href,
+  };
 }
 
 export function athraAiFallbackReply(
@@ -346,6 +382,13 @@ export function athraAiFallbackReply(
   ctx: AthraAiContext | null,
   history: ChatTurn[] = [],
 ): MemberAiChatLink {
+  const q = input.trim().toLowerCase();
+  if (ctx && q && isMyAccountNameQuestion(q)) {
+    if (ctx.role === Role.MEMBER && ctx.member) {
+      return memberAiFallbackReply(input, ctx.member);
+    }
+    return signedInUserNameReply(ctx);
+  }
   if (!ctx) return memberAiFallbackReply(input, null);
   if (ctx.role === Role.MEMBER) {
     return memberAiFallbackReply(input, ctx.member);

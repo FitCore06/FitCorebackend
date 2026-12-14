@@ -21,6 +21,39 @@ describe('memberAiChatResult', () => {
 });
 
 describe('memberAiFallbackReply', () => {
+  it('answers what is my name from member context', () => {
+    const r = memberAiFallbackReply('what is my name', {
+      memberName: 'Gaurav',
+      gymName: 'Gold Fit',
+      planName: 'Plan',
+      planGoal: 'demo',
+      planKind: 'member',
+      todayDayId: 'mon',
+      todayLabel: 'Monday',
+      restDay: true,
+      sessionTitle: 'Rest',
+      exercises: [],
+      membershipStatus: 'active',
+      membershipEnds: null,
+      trainerName: null,
+      trainerEmail: null,
+      trainerSpecialty: null,
+      nutritionLogDate: '2025-12-14',
+      dietPlanName: 'Plan',
+      calorieGoal: 2200,
+      caloriesConsumed: 0,
+      caloriesRemaining: 2200,
+      proteinGoalG: 150,
+      proteinConsumedG: 0,
+      mealsChecked: 0,
+      mealsTotal: 4,
+    });
+    expect(r.text).toMatch(/Gaurav/i);
+    expect(r.text).toMatch(/Gold Fit/i);
+    expect(r.href).toBe('/m/profile');
+    expect(r.text).not.toMatch(/^On "/);
+  });
+
   it('routes membership questions to billing', () => {
     const r = memberAiFallbackReply('membership renew kaise kare');
     expect(r.href).toBe('/m/billing');

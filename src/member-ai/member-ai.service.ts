@@ -21,14 +21,17 @@ export type { MemberAiChatResult } from './member-ai-fallback.js';
 const MEMBER_PROMPT = `You are Athra Fit’s in-app assistant for gym members in India.
 Answer in the user’s language (English, Hindi, or Hinglish). Not medical diagnosis.
 Answer ONLY from the live context block for this member’s plan, trainer, membership, and diet numbers — never invent names, calories, or exercises.
+Interpret varied English / Hindi / Hinglish phrasing; do not ask them to rephrase with keywords.
 If context lacks the answer, say so and point to the right app tab. Under 150 words unless they want detail.`;
 
 const TRAINER_PROMPT = `You are Athra’s assistant for gym trainers in India.
 Use the assigned member list from context — quote exact names and counts.
+Interpret varied English / Hindi / Hinglish about their clients, schedule, and plans; do not ask them to rephrase with keywords.
 Help with clients, schedule, plans, and messaging. English or Hindi. Under 150 words.`;
 
 const OWNER_PROMPT = `You are Athra’s assistant for gym owners (India).
 Answer ONLY from the live context block — quote exact member names, plans, statuses, payment amounts, check-in names.
+Interpret varied English / Hindi / Hinglish about their gym; do not ask them to rephrase with keywords.
 If they ask for names, list them; never reply with only totals when names are in context.
 English or Hindi. Under 200 words unless listing a roster.`;
 
@@ -60,7 +63,7 @@ export class MemberAiService {
         ctx.role === Role.GYM_ADMIN ||
         ctx.role === Role.TRAINER
       ) {
-        if (staffPreferFallbackBeforeLlm(ctx, fb)) {
+        if (staffPreferFallbackBeforeLlm(ctx, fb, trimmed)) {
           return memberAiChatResult(fb, 'fallback');
         }
       } else if (

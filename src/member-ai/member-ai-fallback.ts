@@ -1,9 +1,11 @@
+import { tryMemberAccountContextReply } from './member-account-context-reply.js';
 import type { MemberAiMemberContext } from './member-ai-context.service.js';
 import {
   asksWorkoutTodayQuestion,
   isAccountNutritionQuestion,
   isMembershipAccountQuestion,
   isMembershipRenewHowTo,
+  isMyAccountNameQuestion,
   isTodayDietIntakeQuestion,
   isTrainerNameQuestion,
 } from './member-ai-intent.js';
@@ -33,6 +35,15 @@ function clip(text: string): string {
   const t = text.trim();
   if (t.length <= MAX_FALLBACK_LEN) return t;
   return `${t.slice(0, MAX_FALLBACK_LEN - 1)}…`;
+}
+
+function myNameAnswer(ctx: MemberAiMemberContext): MemberAiChatLink {
+  return {
+    text: clip(
+      `You’re signed in as ${ctx.memberName} at ${ctx.gymName}. Your photo and details are on Profile.`,
+    ),
+    href: '/m/profile',
+  };
 }
 
 function trainerAnswer(ctx: MemberAiMemberContext): MemberAiChatLink {
@@ -130,6 +141,13 @@ export function memberAiFallbackReply(
 
   const has = (...words: string[]) => words.some((w) => q.includes(w));
 
+  if (isMyAccountNameQuestion(q)) {
+    if (ctx) return myNameAnswer(ctx);
+    return {
+      text: 'Your name is on Profile in the app.',
+      href: '/m/profile',
+    };
+  }
   if (isTrainerNameQuestion(q)) {
     if (ctx) return trainerAnswer(ctx);
     return {
@@ -263,6 +281,11 @@ export function memberAiFallbackReply(
     return {
       text: 'Hi — ask me training, diet, membership, or recovery questions. I guide you inside Athra; serious medical issues need a doctor.',
     };
+  }
+
+  if (ctx) {
+    const accountReply = tryMemberAccountContextReply(input, ctx);
+    if (accountReply) return accountReply;
   }
 
   return {

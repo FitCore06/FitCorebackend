@@ -1,5 +1,6 @@
 import { Role } from '../auth/auth.types.js';
 import type { AthraAiContext } from './athra-ai-context.types.js';
+import { looksLikeMemberAccountQuestion } from './member-account-context-reply.js';
 import type { MemberAiMemberContext } from './member-ai-context.service.js';
 import type { MemberAiChatLink } from './member-ai-fallback.js';
 import {
@@ -7,6 +8,7 @@ import {
   isAccountNutritionQuestion,
   isMembershipAccountQuestion,
   isMembershipRenewHowTo,
+  isMyAccountNameQuestion,
   isTodayDietIntakeQuestion,
   isTrainerNameQuestion,
 } from './member-ai-intent.js';
@@ -21,7 +23,25 @@ export function isGenericMemberFallbackReply(link: MemberAiChatLink): boolean {
   );
 }
 
-/** Use live DB fallback before LLM so answers match this login. */
+function memberDeterministicFallbackIntent(
+  q: string,
+  ctx: MemberAiMemberContext | null | undefined,
+): boolean {
+  if (!ctx) return false;
+  return (
+    isMyAccountNameQuestion(q) ||
+    isTrainerNameQuestion(q) ||
+    asksWorkoutTodayQuestion(q) ||
+    isTodayDietIntakeQuestion(q) ||
+    isAccountNutritionQuestion(q) ||
+    isMembershipAccountQuestion(q)
+  );
+}
+
+/**
+ * Member: exact DB / context answers only before LLM — not every diet tip.
+ * Open coaching → LLM (with same context block) when API key is set.
+ */
 export function memberPreferFallbackBeforeLlm(
   qRaw: string,
   ctx: MemberAiMemberContext | null | undefined,
@@ -31,14 +51,9 @@ export function memberPreferFallbackBeforeLlm(
   const q = qRaw.trim().toLowerCase();
   if (!q) return false;
 
-  if (ctx) {
-    if (isTrainerNameQuestion(q)) return true;
-    if (asksWorkoutTodayQuestion(q)) return true;
-    if (isTodayDietIntakeQuestion(q) || isAccountNutritionQuestion(q)) {
-      return true;
-    }
-    if (isMembershipAccountQuestion(q)) return true;
-  }
+  if (memberDeterministicFallbackIntent(q, ctx)) return true;
+
+  if (ctx && looksLikeMemberAccountQuestion(q)) return true;
 
   if (isMembershipRenewHowTo(q)) return true;
   if (
@@ -48,7 +63,7 @@ export function memberPreferFallbackBeforeLlm(
     return true;
   }
 
-  return !isGenericMemberFallbackReply(link);
+  return false;
 }
 
 /** Deep link for LLM replies — from user message + role, not decoupled fallback text. */
@@ -76,6 +91,7 @@ export function athraAiLlmHref(
     return '/m/clients';
   }
 
+  if (isMyAccountNameQuestion(q)) return '/m/profile';
   if (isTrainerNameQuestion(q) || /message|chat|\bdm\b/.test(q)) {
     return '/m/messages';
   }
