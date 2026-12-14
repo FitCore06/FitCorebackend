@@ -152,6 +152,10 @@ export function memberAiFallbackReply(
   }
   if (isAccountNutritionQuestion(q)) {
     if (ctx) return dietIntakeToday(ctx);
+    return {
+      text: 'Open Fitness → Diet to see today’s calorie goal, meal ticks, and food log.',
+      href: '/m/plans?tab=diet',
+    };
   }
   if (has('diet', 'nutrition', 'meal', 'protein', 'calorie', 'khana', 'food', 'macro')) {
     if (has('protein', 'protein kitna', 'kitna protein') && !ctx) {

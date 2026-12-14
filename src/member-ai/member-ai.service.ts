@@ -68,7 +68,7 @@ export class MemberAiService {
 
     const llm = await this.tryLlm(trimmed, history, ctx);
     if (llm) {
-      return { text: llm, href: fb.href, source: 'llm' };
+      return { text: llm, source: 'llm' };
     }
 
     return { ...fb, source: 'fallback' };

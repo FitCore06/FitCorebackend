@@ -8,9 +8,16 @@ describe('memberAiFallbackReply', () => {
     expect(r.text).toMatch(/billing/i);
   });
 
-  it('answers protein in Hindi-ish phrasing without account context', () => {
-    const r = memberAiFallbackReply('protein kitna lena chahiye');
+  it('answers generic protein guidance without account context', () => {
+    const r = memberAiFallbackReply('good protein sources for vegetarians');
     expect(r.text).toMatch(/1\.6–2\.2 g per kg/i);
+  });
+
+  it('routes personal nutrition questions to Diet without context', () => {
+    const r = memberAiFallbackReply('mera protein kitna hai');
+    expect(r.href).toBe('/m/plans?tab=diet');
+    expect(r.text).toMatch(/Fitness → Diet/i);
+    expect(r.text).not.toMatch(/1\.6–2\.2 g per kg/i);
   });
 
   it('uses diet plan protein when account context exists', () => {
