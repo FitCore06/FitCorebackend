@@ -52,7 +52,11 @@ export function normalizeRuntimeDatabaseUrl(
   return raw;
 }
 
+/** Mutates `process.env.DATABASE_URL` — production only (Oracle / hosted API). */
 export function applyRuntimeDatabaseUrlNormalization(): void {
+  if (process.env.NODE_ENV !== 'production' || !process.env.DATABASE_URL) {
+    return;
+  }
   const normalized = normalizeRuntimeDatabaseUrl(process.env.DATABASE_URL);
   if (normalized && normalized !== process.env.DATABASE_URL) {
     process.env.DATABASE_URL = normalized;

@@ -40,9 +40,11 @@ install_node_if_needed() {
 }
 
 install_node_if_needed
-export PATH="$NODE_ROOT/bin:$PATH"
+NODE_BIN="$NODE_ROOT/bin/node"
+export PATH="$(dirname "$NODE_BIN"):$PATH"
 
 [ -f "$BUNDLE" ] || { echo "ERROR: missing bundle $BUNDLE" >&2; exit 1; }
+[ -x "$NODE_BIN" ] || { echo "ERROR: node not found at $NODE_BIN" >&2; exit 1; }
 
 mkdir -p "$APP_DIR"
 tar -xzf "$BUNDLE" -C "$APP_DIR"
@@ -122,7 +124,6 @@ chmod 600 "$ENV_FILE"
 
 SERVICE_DIR="$HOME/.config/systemd/user"
 mkdir -p "$SERVICE_DIR"
-NODE_BIN="$NODE_ROOT/bin/node"
 
 cat >"$SERVICE_DIR/athra-api.service" <<UNIT
 [Unit]

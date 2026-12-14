@@ -1,5 +1,8 @@
-import { describe, expect, it } from 'vitest';
-import { normalizeRuntimeDatabaseUrl } from '../src/lib/normalize-database-url.js';
+import { afterEach, describe, expect, it } from 'vitest';
+import {
+  applyRuntimeDatabaseUrlNormalization,
+  normalizeRuntimeDatabaseUrl,
+} from '../src/lib/normalize-database-url.js';
 
 describe('normalizeRuntimeDatabaseUrl', () => {
   it('adds pgbouncer=true for Supabase pooler on 6543', () => {
@@ -22,5 +25,29 @@ describe('normalizeRuntimeDatabaseUrl', () => {
   it('leaves localhost unchanged', () => {
     const raw = 'postgresql://fitcore:fitcore@localhost:5432/fitcore';
     expect(normalizeRuntimeDatabaseUrl(raw)).toBe(raw);
+  });
+});
+
+describe('applyRuntimeDatabaseUrlNormalization', () => {
+  const rawPooler =
+    'postgresql://postgres.ref:secret@aws-1-ap-southeast-2.pooler.supabase.com:6543/postgres';
+
+  afterEach(() => {
+    delete process.env.DATABASE_URL;
+    delete process.env.NODE_ENV;
+  });
+
+  it('does not mutate DATABASE_URL when NODE_ENV is not production', () => {
+    process.env.NODE_ENV = 'development';
+    process.env.DATABASE_URL = rawPooler;
+    applyRuntimeDatabaseUrlNormalization();
+    expect(process.env.DATABASE_URL).toBe(rawPooler);
+  });
+
+  it('normalizes DATABASE_URL in production', () => {
+    process.env.NODE_ENV = 'production';
+    process.env.DATABASE_URL = rawPooler;
+    applyRuntimeDatabaseUrlNormalization();
+    expect(process.env.DATABASE_URL).toContain('pgbouncer=true');
   });
 });
