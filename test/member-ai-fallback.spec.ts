@@ -1,5 +1,24 @@
 import { describe, expect, it } from 'vitest';
-import { memberAiFallbackReply } from '../src/member-ai/member-ai-fallback.js';
+import {
+  memberAiChatResult,
+  memberAiFallbackReply,
+  type MemberAiChatLink,
+} from '../src/member-ai/member-ai-fallback.js';
+
+describe('memberAiChatResult', () => {
+  it('spreads all link fields for llm and fallback', () => {
+    const link = { text: 'ok', href: '/m/support', extra: true } as MemberAiChatLink & {
+      extra: boolean;
+    };
+    expect(memberAiChatResult(link, 'llm')).toEqual({
+      text: 'ok',
+      href: '/m/support',
+      extra: true,
+      source: 'llm',
+    });
+    expect(memberAiChatResult(link, 'fallback').source).toBe('fallback');
+  });
+});
 
 describe('memberAiFallbackReply', () => {
   it('routes membership questions to billing', () => {

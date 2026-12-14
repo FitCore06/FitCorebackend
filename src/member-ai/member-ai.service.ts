@@ -3,7 +3,10 @@ import { ConfigService } from '@nestjs/config';
 import { Role, type AuthUserPayload } from '../auth/auth.types.js';
 import type { AthraAiContext } from './athra-ai-context.types.js';
 import { MemberAiContextService } from './member-ai-context.service.js';
-import type { MemberAiChatLink } from './member-ai-fallback.js';
+import {
+  memberAiChatResult,
+  type MemberAiChatResult,
+} from './member-ai-fallback.js';
 import {
   athraAiLlmHref,
   memberPreferFallbackBeforeLlm,
@@ -13,9 +16,7 @@ import {
   staffPreferFallbackBeforeLlm,
 } from './staff-ai-fallback.js';
 
-export type MemberAiChatResult = MemberAiChatLink & {
-  source: 'llm' | 'fallback';
-};
+export type { MemberAiChatResult } from './member-ai-fallback.js';
 
 const MEMBER_PROMPT = `You are Athra Fit’s in-app assistant for gym members in India.
 Answer in the user’s language (English, Hindi, or Hinglish). Not medical diagnosis.
@@ -51,7 +52,7 @@ export class MemberAiService {
     const fb = athraAiFallbackReply(trimmed, ctx, history);
 
     if (!trimmed) {
-      return { ...fb, source: 'fallback' };
+      return memberAiChatResult(fb, 'fallback');
     }
 
     if (ctx) {
@@ -60,25 +61,24 @@ export class MemberAiService {
         ctx.role === Role.TRAINER
       ) {
         if (staffPreferFallbackBeforeLlm(ctx, fb)) {
-          return { ...fb, source: 'fallback' };
+          return memberAiChatResult(fb, 'fallback');
         }
       } else if (
         memberPreferFallbackBeforeLlm(trimmed, ctx.member, fb)
       ) {
-        return { ...fb, source: 'fallback' };
+        return memberAiChatResult(fb, 'fallback');
       }
     }
 
     const llm = await this.tryLlm(trimmed, history, ctx);
     if (llm) {
-      return {
-        text: llm,
-        href: athraAiLlmHref(trimmed, ctx),
-        source: 'llm',
-      };
+      return memberAiChatResult(
+        { text: llm, href: athraAiLlmHref(trimmed, ctx) },
+        'llm',
+      );
     }
 
-    return { ...fb, source: 'fallback' };
+    return memberAiChatResult(fb, 'fallback');
   }
 
   private systemPrompt(ctx: AthraAiContext | null): string {

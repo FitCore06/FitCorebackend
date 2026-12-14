@@ -13,6 +13,20 @@ export type MemberAiChatLink = {
   href?: string;
 };
 
+export type MemberAiChatSource = 'llm' | 'fallback';
+
+export type MemberAiChatResult = MemberAiChatLink & {
+  source: MemberAiChatSource;
+};
+
+/** Same envelope for fallback and LLM — future `MemberAiChatLink` fields always forward. */
+export function memberAiChatResult(
+  link: MemberAiChatLink,
+  source: MemberAiChatSource,
+): MemberAiChatResult {
+  return { ...link, source };
+}
+
 const MAX_FALLBACK_LEN = 900;
 
 function clip(text: string): string {
