@@ -205,7 +205,7 @@ export class InvoicesService {
 
     const seller = await this.sellerForGym(row.gymId);
     const items = Array.isArray(row.lineItems) ? row.lineItems : [];
-    const lines = items.map((item: unknown) => {
+    const lines: InvoiceLine[] = items.map((item: unknown) => {
       const o = item as Record<string, unknown>;
       const label = String(o.productName ?? o.name ?? o.label ?? 'Item');
       const qty = Number(o.qty ?? o.quantity ?? 1);

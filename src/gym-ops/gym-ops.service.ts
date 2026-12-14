@@ -1595,6 +1595,7 @@ export class GymOpsService {
             data: {
               baseInr,
               commissionInr,
+              status: 'draft',
             },
           })
         : await this.prisma.trainerPayrollRun.create({
