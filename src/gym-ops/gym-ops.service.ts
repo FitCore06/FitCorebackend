@@ -1999,7 +1999,10 @@ export class GymOpsService {
     body: UpdateBillingProfileDto,
   ) {
     const tenant = await this.tenantForAdmin(user, gymSlug);
-    const invoicePrefixUpdate = resolveInvoicePrefixPatch(body.invoicePrefix);
+    const invoicePrefixUpdate = resolveInvoicePrefixPatch(
+      body.invoicePrefix,
+      tenant.invoicePrefix,
+    );
     const updated = await this.prisma.tenant.update({
       where: { id: tenant.id },
       data: {
@@ -2033,16 +2036,24 @@ function optionalTextField(value: string | null | undefined): string | null {
   return trimmed.length ? trimmed : null;
 }
 
-/** Omit when absent; null, blank, or whitespace → default ATH. */
+/**
+ * - omitted → no change
+ * - null or "" → reset to ATH
+ * - whitespace-only → keep current (no accidental overwrite)
+ * - otherwise → uppercase trimmed value
+ */
 function resolveInvoicePrefixPatch(
   bodyValue: string | null | undefined,
+  current: string,
 ): { invoicePrefix?: string } {
   if (bodyValue === undefined) return {};
-  const normalized =
-    bodyValue === null
-      ? null
-      : optionalTextField(bodyValue.toUpperCase());
-  return { invoicePrefix: normalized ?? 'ATH' };
+  if (bodyValue === null) return { invoicePrefix: 'ATH' };
+  const trimmed = bodyValue.trim();
+  if (trimmed.length === 0) {
+    if (bodyValue.length > 0) return { invoicePrefix: current };
+    return { invoicePrefix: 'ATH' };
+  }
+  return { invoicePrefix: trimmed.toUpperCase() };
 }
 
 function financePctChange(current: number, previous: number): number | null {
