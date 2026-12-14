@@ -21,7 +21,7 @@ Public key must be on the VM (`~/.ssh/authorized_keys` for `ubuntu`).
 
 Optional: `APP_PUBLIC_URL`, `FITCORE_AUTOMATION_SECRET`, Razorpay keys.
 
-Prisma migrations on the VM are **skipped by default** (`ORACLE_SKIP_VM_MIGRATE=1`) once Neon is migrated. Set `ORACLE_SKIP_VM_MIGRATE=0` only when you need `migrate deploy` on deploy.
+Prisma migrations on the VM run automatically (`prisma migrate deploy`) when `MIGRATE_DATABASE_URL` is set and `prisma migrate status` reports pending migrations (skipped automatically when the schema is already up to date). Set `ORACLE_SKIP_VM_MIGRATE=1` to force-skip.
 
 `MIGRATE_DATABASE_URL` must be Neon **direct** (no `-pooler`) if migrate runs — pooler causes P1002 advisory lock timeouts.
 
