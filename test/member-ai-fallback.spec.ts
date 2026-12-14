@@ -8,9 +8,73 @@ describe('memberAiFallbackReply', () => {
     expect(r.text).toMatch(/billing/i);
   });
 
-  it('answers protein in Hindi-ish phrasing', () => {
+  it('answers protein in Hindi-ish phrasing without account context', () => {
     const r = memberAiFallbackReply('protein kitna lena chahiye');
-    expect(r.text).toMatch(/protein/i);
+    expect(r.text).toMatch(/1\.6–2\.2 g per kg/i);
+  });
+
+  it('uses diet plan protein when account context exists', () => {
+    const r = memberAiFallbackReply('mera protein kitna hai', {
+      memberName: 'QA',
+      gymName: 'Gold Fit',
+      planName: 'Plan',
+      planGoal: 'demo',
+      planKind: 'member',
+      todayDayId: 'mon',
+      todayLabel: 'Monday',
+      restDay: true,
+      sessionTitle: 'Rest',
+      exercises: [],
+      membershipStatus: 'active',
+      membershipEnds: null,
+      trainerName: null,
+      trainerEmail: null,
+      trainerSpecialty: null,
+      nutritionLogDate: '2025-12-13',
+      dietPlanName: 'Cut plan',
+      calorieGoal: 2000,
+      caloriesConsumed: 800,
+      caloriesRemaining: 1200,
+      proteinGoalG: 150,
+      proteinConsumedG: 40,
+      mealsChecked: 2,
+      mealsTotal: 5,
+    });
+    expect(r.text).toMatch(/150/);
+    expect(r.text).toMatch(/40/);
+    expect(r.text).not.toMatch(/1\.6–2\.2 g per kg/i);
+  });
+
+  it('reads membership status from context', () => {
+    const r = memberAiFallbackReply('meri membership active hai kya?', {
+      memberName: 'QA',
+      gymName: 'Gold Fit',
+      planName: 'Plan',
+      planGoal: 'demo',
+      planKind: 'member',
+      todayDayId: 'mon',
+      todayLabel: 'Monday',
+      restDay: true,
+      sessionTitle: 'Rest',
+      exercises: [],
+      membershipStatus: 'expired',
+      membershipEnds: '2025-11-01',
+      trainerName: null,
+      trainerEmail: null,
+      trainerSpecialty: null,
+      nutritionLogDate: '2025-12-13',
+      dietPlanName: 'Plan',
+      calorieGoal: 2200,
+      caloriesConsumed: 0,
+      caloriesRemaining: 2200,
+      proteinGoalG: 150,
+      proteinConsumedG: 0,
+      mealsChecked: 0,
+      mealsTotal: 4,
+    });
+    expect(r.text).toMatch(/expired/i);
+    expect(r.text).toMatch(/2025-11-01/);
+    expect(r.href).toBe('/m/billing');
   });
 
   it('uses weekly plan for train today when context provided', () => {

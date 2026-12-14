@@ -287,9 +287,14 @@ export class MemberAiContextService {
     ]);
 
     const roster = rosterSnap.tally;
-    const checkInNames = [
-      ...new Set(checkInsTodayRows.map((c) => c.member.name)),
-    ];
+    const checkInNames: string[] = [];
+    const seenCheckInNames = new Set<string>();
+    for (const row of checkInsTodayRows) {
+      const name = row.member.name;
+      if (seenCheckInNames.has(name)) continue;
+      seenCheckInNames.add(name);
+      checkInNames.push(name);
+    }
 
     return {
       gymName: tenant?.name ?? 'Gym',

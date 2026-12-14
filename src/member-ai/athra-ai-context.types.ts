@@ -26,6 +26,7 @@ export type AthraAiOwnerContext = {
   expiringMemberships7d: number;
   roster: GymRosterEntry[];
   pendingPayments: { memberName: string; amountInr: number }[];
+  /** Unique members who checked in today; most recent check-in first. */
   checkInsTodayNames: string[];
 };
 

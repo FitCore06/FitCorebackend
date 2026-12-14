@@ -37,3 +37,37 @@ export function isTodayDietIntakeQuestion(q: string): boolean {
     /today|aaj|my diet/.test(s) || aboutIntake;
   return aboutIntake && explicitToday;
 }
+
+/** Personal plan / today’s diet numbers — not generic fitness tips. */
+export function isAccountNutritionQuestion(q: string): boolean {
+  const s = q.trim().toLowerCase();
+  if (!s) return false;
+  if (isTodayDietIntakeQuestion(s)) return true;
+  if (!/protein|calorie|calories|kcal|macro|diet|meal|khana|food/.test(s)) {
+    return false;
+  }
+  return /my|mera|meri|mine|plan|goal|target|aaj|today|kitna|how much|left|remaining|bacha|consumed|intake/.test(
+    s,
+  );
+}
+
+export function isMembershipRenewHowTo(q: string): boolean {
+  const s = q.trim().toLowerCase();
+  if (!s) return false;
+  if (/renew|renewal|kaise|how to|upi|billing|pay/.test(s)) {
+    return /membership|member|plan/.test(s);
+  }
+  return /membership renew|renew membership|plan renew|membership khatam/.test(s);
+}
+
+/** Status / expiry on this member’s account (not “how do I renew”). */
+export function isMembershipAccountQuestion(q: string): boolean {
+  const s = q.trim().toLowerCase();
+  if (!s || isMembershipRenewHowTo(s)) return false;
+  if (!/membership|member plan|my plan|mera plan|meri membership/.test(s)) {
+    return false;
+  }
+  return /status|active|expire|expired|valid|kab|when|ends|khatam|khatm|date|kitne din/.test(
+    s,
+  );
+}

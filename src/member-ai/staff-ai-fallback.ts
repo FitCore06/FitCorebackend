@@ -327,6 +327,20 @@ function ownerFallback(
   };
 }
 
+export function staffPreferFallbackBeforeLlm(
+  ctx: AthraAiContext,
+  link: MemberAiChatLink,
+): boolean {
+  const t = link.text.trim();
+  if (ctx.role === Role.GYM_ADMIN) {
+    return !t.startsWith('Ask about members, payments');
+  }
+  if (ctx.role === Role.TRAINER) {
+    return !t.includes('ask about your client list');
+  }
+  return false;
+}
+
 export function athraAiFallbackReply(
   input: string,
   ctx: AthraAiContext | null,

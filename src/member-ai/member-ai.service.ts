@@ -4,7 +4,11 @@ import { Role, type AuthUserPayload } from '../auth/auth.types.js';
 import type { AthraAiContext } from './athra-ai-context.types.js';
 import { MemberAiContextService } from './member-ai-context.service.js';
 import type { MemberAiChatLink } from './member-ai-fallback.js';
-import { athraAiFallbackReply } from './staff-ai-fallback.js';
+import { memberPreferFallbackBeforeLlm } from './member-ai-routing.js';
+import {
+  athraAiFallbackReply,
+  staffPreferFallbackBeforeLlm,
+} from './staff-ai-fallback.js';
 
 export type MemberAiChatResult = MemberAiChatLink & {
   source: 'llm' | 'fallback';
@@ -12,7 +16,8 @@ export type MemberAiChatResult = MemberAiChatLink & {
 
 const MEMBER_PROMPT = `You are Athra Fit’s in-app assistant for gym members in India.
 Answer in the user’s language (English, Hindi, or Hinglish). Not medical diagnosis.
-Prefer exact plan and trainer data from context. Under 150 words unless they want detail.`;
+Answer ONLY from the live context block for this member’s plan, trainer, membership, and diet numbers — never invent names, calories, or exercises.
+If context lacks the answer, say so and point to the right app tab. Under 150 words unless they want detail.`;
 
 const TRAINER_PROMPT = `You are Athra’s assistant for gym trainers in India.
 Use the assigned member list from context — quote exact names and counts.
@@ -40,17 +45,32 @@ export class MemberAiService {
     const trimmed = message.trim();
     const ctx = await this.memberContext.forUser(user);
 
+    const fb = athraAiFallbackReply(trimmed, ctx, history);
+
     if (!trimmed) {
-      const fb = athraAiFallbackReply('', ctx, history);
       return { ...fb, source: 'fallback' };
+    }
+
+    if (ctx) {
+      if (
+        ctx.role === Role.GYM_ADMIN ||
+        ctx.role === Role.TRAINER
+      ) {
+        if (staffPreferFallbackBeforeLlm(ctx, fb)) {
+          return { ...fb, source: 'fallback' };
+        }
+      } else if (
+        memberPreferFallbackBeforeLlm(trimmed, ctx.member, fb)
+      ) {
+        return { ...fb, source: 'fallback' };
+      }
     }
 
     const llm = await this.tryLlm(trimmed, history, ctx);
     if (llm) {
-      return { text: llm, source: 'llm' };
+      return { text: llm, href: fb.href, source: 'llm' };
     }
 
-    const fb = athraAiFallbackReply(trimmed, ctx, history);
     return { ...fb, source: 'fallback' };
   }
 
@@ -115,7 +135,7 @@ export class MemberAiService {
         },
         body: JSON.stringify({
           model: this.model(),
-          temperature: ctx?.role === Role.GYM_ADMIN ? 0.25 : 0.6,
+          temperature: 0.2,
           max_tokens: 480,
           messages,
         }),

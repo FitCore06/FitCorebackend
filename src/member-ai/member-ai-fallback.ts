@@ -1,6 +1,9 @@
 import type { MemberAiMemberContext } from './member-ai-context.service.js';
 import {
   asksWorkoutTodayQuestion,
+  isAccountNutritionQuestion,
+  isMembershipAccountQuestion,
+  isMembershipRenewHowTo,
   isTodayDietIntakeQuestion,
   isTrainerNameQuestion,
 } from './member-ai-intent.js';
@@ -35,6 +38,22 @@ function trainerAnswer(ctx: MemberAiMemberContext): MemberAiChatLink {
       `${memberName}, no trainer is assigned to you at ${gymName} yet. Ask the gym owner or front desk to assign one. Until then, use your workout plan in the app or Support.`,
     ),
     href: '/m/support',
+  };
+}
+
+function membershipStatusAnswer(ctx: MemberAiMemberContext): MemberAiChatLink {
+  const status = ctx.membershipStatus ?? 'unknown';
+  const ends = ctx.membershipEnds;
+  const endsLine = ends ? ` It ends on ${ends}.` : '';
+  const checkIn =
+    status === 'active' || status === 'trial'
+      ? ' QR check-in is available when your gym rules allow.'
+      : ' Renew under Billing to restore QR check-in.';
+  return {
+    text: clip(
+      `${ctx.memberName}, your membership at ${ctx.gymName} is **${status}**.${endsLine}${checkIn}`,
+    ).replace(/\*\*/g, ''),
+    href: status === 'active' || status === 'trial' ? '/m/check-in' : '/m/billing',
   };
 }
 
@@ -97,14 +116,6 @@ export function memberAiFallbackReply(
 
   const has = (...words: string[]) => words.some((w) => q.includes(w));
 
-  if (
-    has('renew', 'membership', 'expired', 'expire', 'plan khatam', 'membership khatam', 'renewal')
-  ) {
-    return {
-      text: 'Renew under Billing: pay at the gym or submit UPI proof. Your owner marks it paid to activate. Active membership is needed for QR check-in.',
-      href: '/m/billing',
-    };
-  }
   if (isTrainerNameQuestion(q)) {
     if (ctx) return trainerAnswer(ctx);
     return {
@@ -126,12 +137,31 @@ export function memberAiFallbackReply(
       href: '/m/plans?tab=diet',
     };
   }
+  if (isMembershipAccountQuestion(q)) {
+    if (ctx) return membershipStatusAnswer(ctx);
+    return {
+      text: 'Your membership status is on Billing and Profile. Active membership is required for QR check-in.',
+      href: '/m/billing',
+    };
+  }
+  if (isMembershipRenewHowTo(q)) {
+    return {
+      text: 'Renew under Billing: pay at the gym or submit UPI proof. Your owner marks it paid to activate. Active membership is needed for QR check-in.',
+      href: '/m/billing',
+    };
+  }
+  if (isAccountNutritionQuestion(q)) {
+    if (ctx) return dietIntakeToday(ctx);
+  }
   if (has('diet', 'nutrition', 'meal', 'protein', 'calorie', 'khana', 'food', 'macro')) {
-    if (has('protein', 'protein kitna', 'kitna protein')) {
+    if (has('protein', 'protein kitna', 'kitna protein') && !ctx) {
       return {
         text: 'Protein ballpark: roughly 1.6–2.2 g per kg body weight per day if you lift regularly (adjust for preference and doctor advice). Hit it across meals; use Diet tab to stay consistent.',
         href: '/m/plans?tab=diet',
       };
+    }
+    if (has('protein', 'protein kitna', 'kitna protein') && ctx) {
+      return dietIntakeToday(ctx);
     }
     return {
       text: 'Meal plan and daily ticks are under Fitness → Diet. Pair a small calorie deficit with enough protein and steps for sustainable fat loss.',
