@@ -1999,15 +1999,24 @@ export class GymOpsService {
     body: UpdateBillingProfileDto,
   ) {
     const tenant = await this.tenantForAdmin(user, gymSlug);
+    const invoicePrefixUpdate =
+      body.invoicePrefix === undefined
+        ? {}
+        : {
+            invoicePrefix:
+              optionalTextField(
+                body.invoicePrefix === null
+                  ? null
+                  : body.invoicePrefix.toUpperCase(),
+              ) ?? 'ATH',
+          };
     const updated = await this.prisma.tenant.update({
       where: { id: tenant.id },
       data: {
         billingLegalName: optionalTextField(body.legalName ?? undefined),
         billingAddressLine: optionalTextField(body.addressLine ?? undefined),
         billingGstin: optionalTextField(body.gstin?.toUpperCase() ?? undefined),
-        invoicePrefix:
-          optionalTextField(body.invoicePrefix?.toUpperCase() ?? undefined) ??
-          tenant.invoicePrefix,
+        ...invoicePrefixUpdate,
       },
     });
     return billingProfileFromTenant(updated);
