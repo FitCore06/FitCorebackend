@@ -38,10 +38,7 @@ function memberDeterministicFallbackIntent(
   );
 }
 
-/**
- * Member: exact DB / context answers only before LLM — not every diet tip.
- * Open coaching → LLM (with same context block) when API key is set.
- */
+/** Member: deterministic + account context + app how-to fallbacks before LLM; generic template → LLM. */
 export function memberPreferFallbackBeforeLlm(
   qRaw: string,
   ctx: MemberAiMemberContext | null | undefined,
@@ -63,7 +60,7 @@ export function memberPreferFallbackBeforeLlm(
     return true;
   }
 
-  return false;
+  return !isGenericMemberFallbackReply(link);
 }
 
 /** Deep link for LLM replies — from user message + role, not decoupled fallback text. */

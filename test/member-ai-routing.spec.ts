@@ -1,37 +1,28 @@
 import { describe, expect, it } from 'vitest';
-import { Role } from '../src/auth/auth.types.js';
-import type { AthraAiContext } from '../src/member-ai/athra-ai-context.types.js';
-import { athraAiLlmHref } from '../src/member-ai/member-ai-routing.js';
+import {
+  isGenericMemberFallbackReply,
+  memberPreferFallbackBeforeLlm,
+} from '../src/member-ai/member-ai-routing.js';
 
-const memberCtx: AthraAiContext = {
-  role: Role.MEMBER,
-  userName: 'QA',
-  member: null,
-  trainer: null,
-  owner: null,
-};
-
-describe('athraAiLlmHref', () => {
-  it('maps member protein questions to Diet tab', () => {
-    expect(athraAiLlmHref('how do I hit my protein goal?', memberCtx)).toBe(
-      '/m/plans?tab=diet',
-    );
-  });
-
-  it('maps owner payment questions to Payments', () => {
-    const ownerCtx: AthraAiContext = {
-      role: Role.GYM_ADMIN,
-      userName: 'Admin',
-      member: null,
-      trainer: null,
-      owner: null,
+describe('memberPreferFallbackBeforeLlm', () => {
+  it('sends generic catch-all template to LLM', () => {
+    const link = {
+      text: 'On “random”: I am Athra’s fitness guide…',
+      href: '/m/support',
     };
-    expect(athraAiLlmHref('who has pending UPI dues?', ownerCtx)).toBe(
-      '/payments',
+    expect(isGenericMemberFallbackReply(link)).toBe(true);
+    expect(memberPreferFallbackBeforeLlm('random thing', null, link)).toBe(
+      false,
     );
   });
 
-  it('does not reuse unrelated fallback paths for generic member coaching', () => {
-    expect(athraAiLlmHref('tips for better sleep', memberCtx)).toBe('/m/support');
+  it('prefers non-generic app guidance fallback over LLM', () => {
+    const link = {
+      text: 'Gym check-in uses your QR on Check-in (active membership required).',
+      href: '/m/check-in',
+    };
+    expect(memberPreferFallbackBeforeLlm('tell me about gyms in general', null, link)).toBe(
+      true,
+    );
   });
 });
