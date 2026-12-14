@@ -435,17 +435,24 @@ export class AuthService {
       throw new UnauthorizedException();
     }
 
+    const roles = user.tenantRoles.flatMap((r) => {
+      if (!r.tenant) return [];
+      return [
+        {
+          gymId: r.gymId,
+          gymSlug: r.tenant.slug,
+          gymName: r.tenant.name,
+          role: r.role,
+        },
+      ];
+    });
+
     return {
       id: user.id,
       email: user.email,
       name: user.name,
       phone: user.phone,
-      roles: user.tenantRoles.map((r) => ({
-        gymId: r.gymId,
-        gymSlug: r.tenant.slug,
-        gymName: r.tenant.name,
-        role: r.role,
-      })),
+      roles,
     };
   }
 
