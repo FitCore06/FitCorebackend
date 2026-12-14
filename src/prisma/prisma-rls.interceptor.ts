@@ -7,6 +7,7 @@ import {
 import type { Observable } from 'rxjs';
 import { finalize } from 'rxjs/operators';
 import { getRequestContext } from '../common/security/request-context.js';
+import { applyRlsContext } from './prisma-rls.js';
 import { PrismaService } from './prisma.service.js';
 
 @Injectable()
@@ -31,25 +32,13 @@ export class PrismaRlsInterceptor implements NestInterceptor {
     const strict = process.env.ATHRA_RLS_STRICT === 'true';
     const bypass = strict && userId ? 'off' : 'on';
 
-    await this.prisma.$executeRawUnsafe(
-      `SELECT set_config('app.bypass_rls', $1, false)`,
-      bypass,
-    );
-    await this.prisma.$executeRawUnsafe(
-      `SELECT set_config('app.user_id', $1, false)`,
-      userId,
-    );
+    // Session-level config (is_local=false) for non-pooled local Postgres; auth writes also
+    // use withRlsBypass() because transaction poolers do not keep session vars across queries.
+    await applyRlsContext(this.prisma, { bypass, userId });
 
     return next.handle().pipe(
       finalize(() => {
-        void this.prisma.$executeRawUnsafe(
-          `SELECT set_config('app.bypass_rls', $1, false)`,
-          'on',
-        );
-        void this.prisma.$executeRawUnsafe(
-          `SELECT set_config('app.user_id', $1, false)`,
-          '',
-        );
+        void applyRlsContext(this.prisma, { bypass: 'on', userId: '' });
       }),
     );
   }

@@ -6,6 +6,7 @@ import { REGISTRATION_INVITE_KIND } from '../src/auth/registration-invite.servic
 describe('Auth security remediation', () => {
   const prisma = {
     $transaction: vi.fn().mockImplementation((callback) => callback(prisma)),
+    $executeRaw: vi.fn().mockResolvedValue(1),
     user: { findUnique: vi.fn(), update: vi.fn(), create: vi.fn() },
     tenant: { findUnique: vi.fn(), create: vi.fn() },
     branch: { create: vi.fn() },
@@ -49,6 +50,8 @@ describe('Auth security remediation', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    prisma.$transaction.mockImplementation((callback) => callback(prisma));
+    prisma.$executeRaw.mockResolvedValue(1);
     service = new AuthService(
       prisma as never,
       jwt as never,

@@ -13,6 +13,11 @@ import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcryptjs';
 import { createHash, randomBytes } from 'node:crypto';
 import { MailService } from '../mail/mail.service.js';
+import {
+  applyRlsContext,
+  type PrismaDb,
+  withRlsBypass,
+} from '../prisma/prisma-rls.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { type AuthTokens, type AuthUserPayload, Role } from './auth.types.js';
 import type { LoginDto } from './dto/login.dto.js';
@@ -76,6 +81,7 @@ export class AuthService {
     const passwordHash = await bcrypt.hash(dto.password, 12);
 
     const result = await this.prisma.$transaction(async (tx) => {
+      await applyRlsContext(tx, { bypass: 'on' });
       const user = await tx.user.create({
         data: {
           email: dto.email.toLowerCase(),
@@ -109,7 +115,7 @@ export class AuthService {
       return user;
     });
 
-    return this.issueSession(result.id);
+    return withRlsBypass(this.prisma, (tx) => this.issueSessionWithDb(result.id, tx));
   }
 
   async registerMember(dto: RegisterMemberDto) {
@@ -131,6 +137,7 @@ export class AuthService {
     const passwordHash = await bcrypt.hash(dto.password, 12);
 
     const user = await this.prisma.$transaction(async (tx) => {
+      await applyRlsContext(tx, { bypass: 'on' });
       const created = await tx.user.create({
         data: {
           email: dto.email.toLowerCase(),
@@ -151,7 +158,7 @@ export class AuthService {
       return created;
     });
 
-    return this.issueSession(user.id);
+    return withRlsBypass(this.prisma, (tx) => this.issueSessionWithDb(user.id, tx));
   }
 
   private async resolveMemberRegistrationGymId(
@@ -187,22 +194,24 @@ export class AuthService {
       }
     }
 
-    const user = await this.prisma.user.findUnique({
-      where: { email: dto.email.toLowerCase() },
+    return withRlsBypass(this.prisma, async (tx) => {
+      const user = await tx.user.findUnique({
+        where: { email: dto.email.toLowerCase() },
+      });
+      if (!user) {
+        throw new UnauthorizedException('Invalid email or password');
+      }
+
+      const valid = await this.passwordMatchesHash(
+        dto.password,
+        user.passwordHash,
+      );
+      if (!valid) {
+        throw new UnauthorizedException('Invalid email or password');
+      }
+
+      return this.issueSessionWithDb(user.id, tx);
     });
-    if (!user) {
-      throw new UnauthorizedException('Invalid email or password');
-    }
-
-    const valid = await this.passwordMatchesHash(
-      dto.password,
-      user.passwordHash,
-    );
-    if (!valid) {
-      throw new UnauthorizedException('Invalid email or password');
-    }
-
-    return this.issueSession(user.id);
   }
 
   async refresh(refreshToken: string) {
@@ -221,21 +230,23 @@ export class AuthService {
     }
 
     const hash = this.hashToken(refreshToken);
-    const record = await this.prisma.refreshToken.findUnique({
-      where: { tokenHash: hash },
-      include: { user: true },
+    return withRlsBypass(this.prisma, async (tx) => {
+      const record = await tx.refreshToken.findUnique({
+        where: { tokenHash: hash },
+        include: { user: true },
+      });
+
+      if (!record || record.revokedAt || record.expiresAt < new Date()) {
+        throw new UnauthorizedException('Invalid refresh token');
+      }
+
+      await tx.refreshToken.update({
+        where: { id: record.id },
+        data: { revokedAt: new Date() },
+      });
+
+      return this.issueSessionWithDb(record.userId, tx);
     });
-
-    if (!record || record.revokedAt || record.expiresAt < new Date()) {
-      throw new UnauthorizedException('Invalid refresh token');
-    }
-
-    await this.prisma.refreshToken.update({
-      where: { id: record.id },
-      data: { revokedAt: new Date() },
-    });
-
-    return this.issueSession(record.userId);
   }
 
   async logout(refreshToken: string) {
@@ -245,9 +256,11 @@ export class AuthService {
     }
 
     const hash = this.hashToken(refreshToken);
-    await this.prisma.refreshToken.updateMany({
-      where: { tokenHash: hash, revokedAt: null },
-      data: { revokedAt: new Date() },
+    await withRlsBypass(this.prisma, async (tx) => {
+      await tx.refreshToken.updateMany({
+        where: { tokenHash: hash, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
     });
     return { ok: true };
   }
@@ -419,14 +432,17 @@ export class AuthService {
     return this.buildUserPayload(userId);
   }
 
-  private async issueSession(userId: string) {
-    const user = await this.buildUserPayload(userId);
-    const tokens = await this.createTokens(userId);
+  private async issueSessionWithDb(userId: string, db: PrismaDb) {
+    const user = await this.buildUserPayload(userId, db);
+    const tokens = await this.createTokens(userId, db);
     return { user, ...tokens };
   }
 
-  private async buildUserPayload(userId: string): Promise<AuthUserPayload> {
-    const user = await this.prisma.user.findUnique({
+  private async buildUserPayload(
+    userId: string,
+    db: PrismaDb = this.prisma,
+  ): Promise<AuthUserPayload> {
+    const user = await db.user.findUnique({
       where: { id: userId },
       include: {
         tenantRoles: {
@@ -470,14 +486,17 @@ export class AuthService {
     );
   }
 
-  private async createTokens(userId: string): Promise<AuthTokens> {
+  private async createTokens(
+    userId: string,
+    db: PrismaDb = this.prisma,
+  ): Promise<AuthTokens> {
     const accessToken = await this.signAccessToken(userId);
 
     const refreshToken = randomBytes(48).toString('base64url');
     const tokenHash = this.hashToken(refreshToken);
 
     try {
-      await this.prisma.refreshToken.create({
+      await db.refreshToken.create({
         data: {
           userId,
           tokenHash,
