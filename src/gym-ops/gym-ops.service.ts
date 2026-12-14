@@ -1999,17 +1999,10 @@ export class GymOpsService {
     body: UpdateBillingProfileDto,
   ) {
     const tenant = await this.tenantForAdmin(user, gymSlug);
-    const invoicePrefixUpdate =
-      body.invoicePrefix === undefined
-        ? {}
-        : {
-            invoicePrefix:
-              optionalTextField(
-                body.invoicePrefix === null
-                  ? null
-                  : body.invoicePrefix.toUpperCase(),
-              ) ?? 'ATH',
-          };
+    const invoicePrefixUpdate = resolveInvoicePrefixPatch(
+      body.invoicePrefix,
+      tenant.invoicePrefix,
+    );
     const updated = await this.prisma.tenant.update({
       where: { id: tenant.id },
       data: {
@@ -2041,6 +2034,18 @@ function optionalTextField(value: string | null | undefined): string | null {
   if (value == null) return null;
   const trimmed = value.trim();
   return trimmed.length ? trimmed : null;
+}
+
+/** Omit field when absent; explicit null resets default; blank string keeps current. */
+function resolveInvoicePrefixPatch(
+  bodyValue: string | null | undefined,
+  current: string,
+): { invoicePrefix?: string } {
+  if (bodyValue === undefined) return {};
+  if (bodyValue === null) return { invoicePrefix: 'ATH' };
+  const normalized = optionalTextField(bodyValue.toUpperCase());
+  if (normalized === null) return { invoicePrefix: current };
+  return { invoicePrefix: normalized };
 }
 
 function financePctChange(current: number, previous: number): number | null {
