@@ -1,3 +1,4 @@
+import './runtime-database-url.js';
 import { ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
@@ -15,45 +16,6 @@ import { AppModule } from './app.module.js';
 import { requestContextMiddleware } from './common/security/request-context.middleware.js';
 import { SecurityEventsService } from './common/security/security-events.service.js';
 import { createWafMiddleware } from './common/security/waf.middleware.js';
-
-function normalizeRuntimeDatabasePool() {
-  if (process.env.NODE_ENV !== 'production' || !process.env.DATABASE_URL) {
-    return;
-  }
-
-  const databaseUrl = new URL(process.env.DATABASE_URL);
-  if (databaseUrl.hostname.endsWith('.pooler.supabase.com')) {
-    // Transaction pooler (:6543) needs pgbouncer=true or Prisma INSERTs (e.g. login refresh token) 500.
-    if (databaseUrl.port === '5432') {
-      databaseUrl.port = '6543';
-    }
-    const port = databaseUrl.port || '5432';
-    if (port === '6543') {
-      databaseUrl.searchParams.set('pgbouncer', 'true');
-    }
-    if (!databaseUrl.searchParams.has('connection_limit')) {
-      databaseUrl.searchParams.set('connection_limit', '10');
-    }
-    if (!databaseUrl.searchParams.has('pool_timeout')) {
-      databaseUrl.searchParams.set('pool_timeout', '30');
-    }
-    process.env.DATABASE_URL = databaseUrl.toString();
-    return;
-  }
-
-  if (databaseUrl.hostname.endsWith('.neon.tech')) {
-    if (!databaseUrl.searchParams.has('connection_limit')) {
-      databaseUrl.searchParams.set('connection_limit', '5');
-    }
-    if (!databaseUrl.searchParams.has('pool_timeout')) {
-      databaseUrl.searchParams.set('pool_timeout', '30');
-    }
-    if (!databaseUrl.searchParams.has('sslmode')) {
-      databaseUrl.searchParams.set('sslmode', 'require');
-    }
-    process.env.DATABASE_URL = databaseUrl.toString();
-  }
-}
 
 function corsAllowedOrigins(config: ConfigService): string[] {
   const listed =
@@ -97,7 +59,6 @@ function isVercelAppOrigin(origin: string): boolean {
 }
 
 async function bootstrap() {
-  normalizeRuntimeDatabasePool();
   const app = await NestFactory.create(AppModule, { bodyParser: false });
   const expressApp = app.getHttpAdapter().getInstance();
   expressApp.set('trust proxy', 1);

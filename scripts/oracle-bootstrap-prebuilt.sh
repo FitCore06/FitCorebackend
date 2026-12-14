@@ -47,6 +47,17 @@ export PATH="$NODE_ROOT/bin:$PATH"
 mkdir -p "$APP_DIR"
 tar -xzf "$BUNDLE" -C "$APP_DIR"
 
+if [ -f "$APP_DIR/dist/lib/normalize-database-url.js" ]; then
+  normalized="$(
+    DATABASE_URL="$DATABASE_URL" NODE_ENV=production \
+      "$NODE_BIN" "$APP_DIR/scripts/normalize-database-url.mjs" 2>/dev/null || true
+  )"
+  if [ -n "$normalized" ]; then
+    DATABASE_URL="$normalized"
+    echo "==> DATABASE_URL normalized for pooler (pgbouncer / limits)"
+  fi
+fi
+
 if [ -x "$APP_DIR/node_modules/.bin/prisma" ]; then
   ( cd "$APP_DIR" && ./node_modules/.bin/prisma generate )
   if [ "${ORACLE_SKIP_VM_MIGRATE:-0}" = "1" ] || [ "${ORACLE_SKIP_VM_MIGRATE:-}" = "true" ]; then

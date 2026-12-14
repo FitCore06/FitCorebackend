@@ -2,10 +2,12 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  Logger,
   NotFoundException,
   ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcryptjs';
@@ -39,6 +41,8 @@ const PASSWORD_RESET_TTL_MS = 60 * 60 * 1000;
 
 @Injectable()
 export class AuthService {
+  private readonly logger = new Logger(AuthService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly jwt: JwtService,
@@ -472,13 +476,24 @@ export class AuthService {
     const refreshToken = randomBytes(48).toString('base64url');
     const tokenHash = this.hashToken(refreshToken);
 
-    await this.prisma.refreshToken.create({
-      data: {
-        userId,
-        tokenHash,
-        expiresAt: new Date(Date.now() + REFRESH_TTL_MS),
-      },
-    });
+    try {
+      await this.prisma.refreshToken.create({
+        data: {
+          userId,
+          tokenHash,
+          expiresAt: new Date(Date.now() + REFRESH_TTL_MS),
+        },
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError) {
+        this.logger.error(
+          `refresh_tokens insert failed (${error.code}): ${error.message}`,
+        );
+      } else {
+        this.logger.error('refresh_tokens insert failed', error);
+      }
+      throw error;
+    }
 
     return {
       accessToken,

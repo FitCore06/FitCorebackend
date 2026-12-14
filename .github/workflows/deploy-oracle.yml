@@ -31,7 +31,7 @@ jobs:
           docker run --rm --platform linux/amd64 \
             -v "$PWD:/app" -w /app node:22-bookworm \
             bash -ec 'npm ci && npm run build && npm prune --omit=dev'
-          tar -czf athra-api-linux-amd64.tar.gz dist node_modules package.json package-lock.json prisma
+          tar -czf athra-api-linux-amd64.tar.gz dist node_modules package.json package-lock.json prisma scripts/normalize-database-url.mjs
 
       - name: Prepare Oracle SSH key
         env:

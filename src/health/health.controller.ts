@@ -22,10 +22,28 @@ export class HealthController {
       });
     }
 
+    let authStore: 'ok' | 'unavailable' = 'ok';
+    try {
+      await this.prisma.$queryRaw`SELECT 1 FROM refresh_tokens LIMIT 1`;
+    } catch {
+      authStore = 'unavailable';
+    }
+
+    if (authStore !== 'ok') {
+      throw new ServiceUnavailableException({
+        status: 'error',
+        service: 'athra-api',
+        database: 'connected',
+        authStore: 'unavailable',
+        hint: 'Run prisma migrate deploy; Supabase :6543 needs pgbouncer=true on DATABASE_URL',
+      });
+    }
+
     return {
       status: 'ok',
       service: 'athra-api',
       database: 'connected',
+      authStore,
       version: '0.0.1',
       timestamp: new Date().toISOString(),
     };
