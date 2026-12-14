@@ -1,3 +1,5 @@
+import { Role } from '../auth/auth.types.js';
+import type { AthraAiContext } from './athra-ai-context.types.js';
 import type { MemberAiMemberContext } from './member-ai-context.service.js';
 import type { MemberAiChatLink } from './member-ai-fallback.js';
 import {
@@ -47,4 +49,54 @@ export function memberPreferFallbackBeforeLlm(
   }
 
   return !isGenericMemberFallbackReply(link);
+}
+
+/** Deep link for LLM replies — from user message + role, not decoupled fallback text. */
+export function athraAiLlmHref(
+  message: string,
+  ctx: AthraAiContext | null,
+): string {
+  const q = message.trim().toLowerCase();
+  if (!ctx) return '/m/support';
+
+  if (ctx.role === Role.GYM_ADMIN) {
+    if (/payment|dues|pending|upi|revenue|outstanding/.test(q)) {
+      return '/payments';
+    }
+    if (/check-in|check in|attendance|floor/.test(q)) return '/attendance';
+    if (/\btrainer\b|assign/.test(q)) return '/trainers';
+    if (/member|roster|expired|membership/.test(q)) return '/members';
+    return '/dashboard';
+  }
+
+  if (ctx.role === Role.TRAINER) {
+    if (/schedule|session|booking|calendar/.test(q)) return '/m/schedule';
+    if (/plan|workout|diet|template/.test(q)) return '/m/trainer-plans';
+    if (/message|chat|\bdm\b/.test(q)) return '/m/messages';
+    return '/m/clients';
+  }
+
+  if (isTrainerNameQuestion(q) || /message|chat|\bdm\b/.test(q)) {
+    return '/m/messages';
+  }
+  if (asksWorkoutTodayQuestion(q) || /\b(workout|train|exercise|lifting)\b/.test(q)) {
+    return '/m/plans?tab=workout';
+  }
+  if (
+    isTodayDietIntakeQuestion(q) ||
+    isAccountNutritionQuestion(q) ||
+    /\b(diet|nutrition|protein|calorie|meal|macro|khana)\b/.test(q)
+  ) {
+    return '/m/plans?tab=diet';
+  }
+  if (
+    isMembershipAccountQuestion(q) ||
+    isMembershipRenewHowTo(q) ||
+    /billing|membership|renew/.test(q)
+  ) {
+    return '/m/billing';
+  }
+  if (/check-in|check in|attendance|\bqr\b/.test(q)) return '/m/check-in';
+  if (/stats|progress|graph|\bpr\b/.test(q)) return '/m/plans?tab=stats';
+  return '/m/support';
 }

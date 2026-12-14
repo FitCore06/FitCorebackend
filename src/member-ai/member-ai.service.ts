@@ -4,7 +4,10 @@ import { Role, type AuthUserPayload } from '../auth/auth.types.js';
 import type { AthraAiContext } from './athra-ai-context.types.js';
 import { MemberAiContextService } from './member-ai-context.service.js';
 import type { MemberAiChatLink } from './member-ai-fallback.js';
-import { memberPreferFallbackBeforeLlm } from './member-ai-routing.js';
+import {
+  athraAiLlmHref,
+  memberPreferFallbackBeforeLlm,
+} from './member-ai-routing.js';
 import {
   athraAiFallbackReply,
   staffPreferFallbackBeforeLlm,
@@ -68,7 +71,11 @@ export class MemberAiService {
 
     const llm = await this.tryLlm(trimmed, history, ctx);
     if (llm) {
-      return { text: llm, source: 'llm' };
+      return {
+        text: llm,
+        href: athraAiLlmHref(trimmed, ctx),
+        source: 'llm',
+      };
     }
 
     return { ...fb, source: 'fallback' };
