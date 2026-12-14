@@ -24,6 +24,7 @@ import type {
   PaymentDto,
   PaymentStatus,
 } from './payments.types.js';
+import { InvoicesService } from '../invoices/invoices.service.js';
 
 function formatWhen(iso: Date) {
   const now = new Date();
@@ -51,6 +52,7 @@ export class PaymentsService {
     private readonly prisma: PrismaService,
     private readonly config: ConfigService,
     private readonly expoPush: ExpoPushService,
+    private readonly invoices: InvoicesService,
   ) {}
 
   private toDto(row: {
@@ -830,40 +832,16 @@ export class PaymentsService {
   async downloadReceipt(user: AuthUserPayload, paymentId: string) {
     const row = await this.prisma.gymPayment.findUnique({
       where: { id: paymentId },
-      include: { member: true, tenant: true },
+      include: { tenant: true },
     });
-    if (!row || row.status !== 'paid') throw new NotFoundException('Receipt not found');
-
-    const memberRole = user.roles.find((r) => r.role === Role.MEMBER);
-    const admin = gymRole(user, Role.GYM_ADMIN, row.tenant.slug);
-    const memberOk = memberRole?.gymId === row.gymId && user.id === row.memberUserId;
-    if (!admin && !memberOk) throw new ForbiddenException('Not allowed');
-
-    const issued = row.updatedAt.toISOString().slice(0, 10);
-    const lines = [
-      `Athra payment receipt`,
-      `Gym: ${row.tenant.name}`,
-      `Receipt ID: ${row.id}`,
-      `Date: ${issued}`,
-      ``,
-      `Member: ${row.member.name}`,
-      `Email: ${row.member.email}`,
-      ``,
-      `Description: ${row.title}`,
-      `Amount: INR ${row.amountInr}`,
-      `Method: ${row.method}`,
-      `Status: paid`,
-      ``,
-      `This is a computer-generated receipt for gym records.`,
-    ];
-
-    const html = `<!DOCTYPE html><html><head><meta charset="utf-8"><title>Receipt ${row.id.slice(0, 8)}</title></head><body style="font-family:system-ui;max-width:480px;margin:2rem auto;padding:1rem"><h1>Payment receipt</h1><p><strong>${row.tenant.name}</strong></p><table style="width:100%;font-size:14px;line-height:1.6"><tr><td>Receipt</td><td>${row.id}</td></tr><tr><td>Date</td><td>${issued}</td></tr><tr><td>Member</td><td>${row.member.name}</td></tr><tr><td>Description</td><td>${row.title}</td></tr><tr><td>Amount</td><td>₹${row.amountInr.toLocaleString('en-IN')}</td></tr><tr><td>Method</td><td>${row.method}</td></tr></table><p style="font-size:12px;color:#666">Computer-generated receipt for gym records.</p></body></html>`;
-
-    return {
-      filename: `receipt-${row.id.slice(0, 8)}.html`,
-      mimeType: 'text/html; charset=utf-8',
-      body: html,
-      textBody: lines.join('\n'),
-    };
+    if (!row || row.status !== 'paid')
+      throw new NotFoundException('Receipt not found');
+    return this.invoices.download(
+      user,
+      row.tenant.slug,
+      'payment',
+      paymentId,
+      'pdf',
+    );
   }
 }

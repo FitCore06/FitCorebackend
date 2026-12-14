@@ -27,7 +27,9 @@ import { AssignMembershipDto, RenewMembershipDto } from './dto/assign-membership
 import { UpdateCrmLeadDto } from './dto/update-crm-lead.dto.js';
 import { UpdateEquipmentDto } from './dto/update-equipment.dto.js';
 import { UpdatePaymentCollectionDto } from './dto/update-payment-collection.dto.js';
+import { UpdateBillingProfileDto } from './dto/update-billing-profile.dto.js';
 import { GymOpsService } from './gym-ops.service.js';
+import { InvoicesService } from '../invoices/invoices.service.js';
 
 type AuthedRequest = Request & { user: AuthUserPayload };
 
@@ -36,7 +38,10 @@ type AuthedRequest = Request & { user: AuthUserPayload };
 @UseGuards(JwtAuthGuard, RolesGuard)
 @ApiBearerAuth()
 export class GymOpsController {
-  constructor(private readonly ops: GymOpsService) {}
+  constructor(
+    private readonly ops: GymOpsService,
+    private readonly invoices: InvoicesService,
+  ) {}
 
   @Get('memberships/plans')
   @Roles(Role.GYM_ADMIN, Role.MEMBER)
@@ -473,5 +478,30 @@ export class GymOpsController {
     @Body() body: UpdatePaymentCollectionDto,
   ) {
     return this.ops.updatePaymentCollection(req.user, gymSlug, body);
+  }
+
+  @Patch('settings/billing-profile')
+  @Roles(Role.GYM_ADMIN)
+  updateBillingProfile(
+    @Req() req: AuthedRequest,
+    @Query('gymSlug') gymSlug: string,
+    @Body() body: UpdateBillingProfileDto,
+  ) {
+    return this.ops.updateBillingProfile(req.user, gymSlug, body);
+  }
+
+  @Get('invoices/:kind/:id/download')
+  @Roles(Role.GYM_ADMIN, Role.MEMBER)
+  @ApiOperation({
+    summary: 'Download PDF or HTML invoice (payment, supplement, expense, payroll)',
+  })
+  downloadInvoice(
+    @Req() req: AuthedRequest,
+    @Query('gymSlug') gymSlug: string,
+    @Param('kind') kind: string,
+    @Param('id') id: string,
+    @Query('format') format?: string,
+  ) {
+    return this.invoices.download(req.user, gymSlug, kind, id, format);
   }
 }

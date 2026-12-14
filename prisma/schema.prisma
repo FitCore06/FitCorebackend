@@ -23,6 +23,10 @@ model Tenant {
   payoutUpiId            String? @map("payout_upi_id")
   payoutUpiQrMimeType    String? @map("payout_upi_qr_mime_type")
   payoutUpiQrData        String? @map("payout_upi_qr_data") @db.Text
+  billingLegalName       String? @map("billing_legal_name")
+  billingAddressLine     String? @map("billing_address_line")
+  billingGstin           String? @map("billing_gstin")
+  invoicePrefix          String  @default("ATH") @map("invoice_prefix")
 
   branches                 Branch[]
   userRoles                UserTenantRole[]

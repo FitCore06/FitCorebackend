@@ -7,7 +7,7 @@ import {
 describe('memberPreferFallbackBeforeLlm', () => {
   it('sends generic catch-all template to LLM', () => {
     const link = {
-      text: 'On “random”: I am Athra’s fitness guide…',
+      text: 'On "random": I am Athra\'s fitness guide…',
       href: '/m/support',
     };
     expect(isGenericMemberFallbackReply(link)).toBe(true);

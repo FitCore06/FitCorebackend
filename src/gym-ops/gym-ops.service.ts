@@ -23,6 +23,7 @@ import {
   type CreateOtherExpenseDto,
 } from './dto/create-other-expense.dto.js';
 import type { CreateSupplementSaleDto } from './dto/create-supplement-sale.dto.js';
+import type { UpdateBillingProfileDto } from './dto/update-billing-profile.dto.js';
 import type { UpdatePaymentCollectionDto } from './dto/update-payment-collection.dto.js';
 import { paymentCollectionFromTenant } from './payment-collection.util.js';
 import { AutomationService } from '../automation/automation.service.js';
@@ -1988,8 +1989,43 @@ export class GymOpsService {
       memberSignupUrl: `${appPublicUrl}/signup`,
       adminWebUrl: appPublicUrl,
       paymentCollection: paymentCollectionFromTenant(tenant),
+      billingProfile: billingProfileFromTenant(tenant),
     };
   }
+
+  async updateBillingProfile(
+    user: AuthUserPayload,
+    gymSlug: string,
+    body: UpdateBillingProfileDto,
+  ) {
+    const tenant = await this.tenantForAdmin(user, gymSlug);
+    const updated = await this.prisma.tenant.update({
+      where: { id: tenant.id },
+      data: {
+        billingLegalName: optionalTextField(body.legalName ?? undefined),
+        billingAddressLine: optionalTextField(body.addressLine ?? undefined),
+        billingGstin: optionalTextField(body.gstin?.toUpperCase() ?? undefined),
+        invoicePrefix:
+          optionalTextField(body.invoicePrefix?.toUpperCase() ?? undefined) ??
+          tenant.invoicePrefix,
+      },
+    });
+    return billingProfileFromTenant(updated);
+  }
+}
+
+function billingProfileFromTenant(tenant: {
+  billingLegalName: string | null;
+  billingAddressLine: string | null;
+  billingGstin: string | null;
+  invoicePrefix: string;
+}) {
+  return {
+    legalName: tenant.billingLegalName,
+    addressLine: tenant.billingAddressLine,
+    gstin: tenant.billingGstin,
+    invoicePrefix: tenant.invoicePrefix,
+  };
 }
 
 function optionalTextField(value: string | null | undefined): string | null {
