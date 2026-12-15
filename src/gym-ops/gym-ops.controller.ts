@@ -195,6 +195,16 @@ export class GymOpsController {
     return this.ops.createTrial(req.user, gymSlug, dto);
   }
 
+  @Delete('trials/:id')
+  @Roles(Role.GYM_ADMIN)
+  deleteTrial(
+    @Req() req: AuthedRequest,
+    @Param('id') id: string,
+    @Query('gymSlug') gymSlug: string,
+  ) {
+    return this.ops.deleteTrial(req.user, gymSlug, id);
+  }
+
   @Get('crm')
   @Roles(Role.GYM_ADMIN)
   crm(@Req() req: AuthedRequest, @Query('gymSlug') gymSlug: string) {
@@ -220,6 +230,16 @@ export class GymOpsController {
     @Body() dto: UpdateCrmLeadDto,
   ) {
     return this.ops.updateCrmLead(req.user, gymSlug, id, dto);
+  }
+
+  @Delete('crm/:id')
+  @Roles(Role.GYM_ADMIN)
+  deleteCrm(
+    @Req() req: AuthedRequest,
+    @Param('id') id: string,
+    @Query('gymSlug') gymSlug: string,
+  ) {
+    return this.ops.deleteCrmLead(req.user, gymSlug, id);
   }
 
   @Get('equipment')
@@ -348,6 +368,16 @@ export class GymOpsController {
     @Query('gymSlug') gymSlug: string,
   ) {
     return this.ops.otherExpenseProof(req.user, gymSlug, id);
+  }
+
+  @Delete('other-expenses/:id')
+  @Roles(Role.GYM_ADMIN)
+  deleteOtherExpense(
+    @Req() req: AuthedRequest,
+    @Param('id') id: string,
+    @Query('gymSlug') gymSlug: string,
+  ) {
+    return this.ops.deleteOtherExpense(req.user, gymSlug, id);
   }
 
   @Get('supplement-sales')

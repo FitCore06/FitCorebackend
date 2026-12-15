@@ -293,6 +293,12 @@ export class AttendanceService {
     return rows.map((r) => ({
       id: r.id,
       date: formatDate(r.checkInAt),
+      isoDate: new Intl.DateTimeFormat('en-CA', {
+        timeZone: STREAK_TZ,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      }).format(r.checkInAt),
       checkIn: formatTime(r.checkInAt),
       checkOut: r.checkOutAt ? formatTime(r.checkOutAt) : '—',
       branch: r.branchName,

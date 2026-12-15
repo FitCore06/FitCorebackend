@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Param,
   Patch,
@@ -147,6 +148,32 @@ export class MembersController {
     @Query('gymSlug') gymSlug: string,
   ) {
     return this.members.getMemberProfile(req.user, gymSlug.trim(), userId);
+  }
+
+  @Patch(':userId/profile')
+  @Roles(Role.GYM_ADMIN)
+  updateMemberProfile(
+    @Req() req: AuthedRequest,
+    @Param('userId') userId: string,
+    @Query('gymSlug') gymSlug: string,
+    @Body() dto: UpdateMemberProfileDto,
+  ) {
+    return this.members.updateMemberProfile(
+      req.user,
+      gymSlug.trim(),
+      userId,
+      dto,
+    );
+  }
+
+  @Delete(':userId')
+  @Roles(Role.GYM_ADMIN)
+  removeMember(
+    @Req() req: AuthedRequest,
+    @Param('userId') userId: string,
+    @Query('gymSlug') gymSlug: string,
+  ) {
+    return this.members.removeMemberFromGym(req.user, gymSlug.trim(), userId);
   }
 
   @Get(':userId/profile/photo')

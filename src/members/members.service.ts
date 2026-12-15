@@ -282,6 +282,45 @@ export class MembersService {
   }
 
   async updateMyProfile(user: AuthUserPayload, dto: UpdateMemberProfileDto) {
+    return this.applyProfilePatch(user.id, dto);
+  }
+
+  async updateMemberProfile(
+    user: AuthUserPayload,
+    gymSlug: string,
+    memberUserId: string,
+    dto: UpdateMemberProfileDto,
+  ) {
+    const admin = gymRole(user, Role.GYM_ADMIN, gymSlug);
+    if (!admin) throw new ForbiddenException('Gym admin only');
+    const tenant = await this.tenantForSlug(gymSlug);
+    await this.assertMemberInGym(tenant.id, memberUserId);
+    return this.applyProfilePatch(memberUserId, dto);
+  }
+
+  async removeMemberFromGym(
+    user: AuthUserPayload,
+    gymSlug: string,
+    memberUserId: string,
+  ) {
+    const admin = gymRole(user, Role.GYM_ADMIN, gymSlug);
+    if (!admin) throw new ForbiddenException('Gym admin only');
+    if (memberUserId === user.id) {
+      throw new BadRequestException('Cannot remove your own account');
+    }
+    const tenant = await this.tenantForSlug(gymSlug);
+    await this.assertMemberInGym(tenant.id, memberUserId);
+    await this.prisma.memberTrainerAssignment.updateMany({
+      where: { gymId: tenant.id, memberUserId, active: true },
+      data: { active: false },
+    });
+    await this.prisma.userTenantRole.deleteMany({
+      where: { gymId: tenant.id, userId: memberUserId, role: Role.MEMBER },
+    });
+    return { deleted: true };
+  }
+
+  private async applyProfilePatch(userId: string, dto: UpdateMemberProfileDto) {
     const data: {
       name?: string;
       phone?: string | null;
@@ -314,7 +353,7 @@ export class MembersService {
     }
 
     const updated = await this.prisma.user.update({
-      where: { id: user.id },
+      where: { id: userId },
       data,
       select: {
         id: true,

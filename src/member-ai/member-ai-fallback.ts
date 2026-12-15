@@ -1,4 +1,5 @@
 import { tryMemberAccountContextReply } from './member-account-context-reply.js';
+import { safeAppHref } from './safe-app-href.js';
 import type { MemberAiMemberContext } from './member-ai-context.service.js';
 import {
   asksWorkoutTodayQuestion,
@@ -26,7 +27,7 @@ export function memberAiChatResult(
   link: MemberAiChatLink,
   source: MemberAiChatSource,
 ): MemberAiChatResult {
-  return { ...link, source };
+  return { ...link, href: safeAppHref(link.href), source };
 }
 
 const MAX_FALLBACK_LEN = 900;

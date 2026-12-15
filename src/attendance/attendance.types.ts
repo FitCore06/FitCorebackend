@@ -20,6 +20,8 @@ export type AttendanceRowDto = {
 export type MemberAttendanceHistoryDto = {
   id: string;
   date: string;
+  /** Calendar day `YYYY-MM-DD` in Asia/Kolkata */
+  isoDate: string;
   checkIn: string;
   checkOut: string;
   branch: string;
