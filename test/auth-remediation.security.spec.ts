@@ -1,4 +1,9 @@
-import { BadRequestException, ForbiddenException, UnauthorizedException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  ServiceUnavailableException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AuthService } from '../src/auth/auth.service.js';
 import { REGISTRATION_INVITE_KIND } from '../src/auth/registration-invite.service.js';
@@ -212,6 +217,19 @@ describe('Auth security remediation', () => {
     expect(known.message).toBe(unknown.message);
     expect(known.ok).toBe(true);
     expect(known).not.toHaveProperty('registered');
+  });
+
+  it('does not build reset links against a hardcoded production domain', async () => {
+    config.get.mockReturnValue(undefined);
+    prisma.user.findUnique.mockResolvedValue({
+      id: 'user-a',
+      email: 'owner-a@example.test',
+      name: 'Owner A',
+    });
+    await expect(
+      service.requestPasswordReset({ email: 'owner-a@example.test' }),
+    ).rejects.toBeInstanceOf(ServiceUnavailableException);
+    expect(mail.sendPasswordResetEmail).not.toHaveBeenCalled();
   });
 
   it('rejects refresh when changePassword left prior tokens revoked', async () => {

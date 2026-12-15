@@ -588,7 +588,7 @@ export class AuthService {
       this.config.get<string>('PASSWORD_RESET_APP_URL') ??
       this.config.get<string>('PUBLIC_WEB_URL') ??
       this.config.get<string>('FRONTEND_URL');
-    if (!raw?.trim()) return 'https://www.athrafit.in';
+    if (!raw?.trim()) return null;
     return raw.replace(/\/$/, '');
   }
 

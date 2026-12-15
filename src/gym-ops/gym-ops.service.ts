@@ -9,6 +9,7 @@ import { Role, type AuthUserPayload } from '../auth/auth.types.js';
 import { gymRole } from '../auth/guards/roles.guard.js';
 import { validateBase64Image } from '../common/image-upload.js';
 import { membershipDayStats } from '../common/membership-day-stats.js';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { textReportToPdf } from './report-pdf.js';
 import {
@@ -181,7 +182,10 @@ export class GymOpsService {
         'Members are linked to this plan. Edit instead, or delete only when no member has used this plan.',
       );
     }
-    await this.prisma.gymMembershipPlan.delete({ where: { id: planId } });
+    const deleted = await this.prisma.gymMembershipPlan.deleteMany({
+      where: { id: planId, gymId: tenant.id },
+    });
+    if (deleted.count === 0) throw new NotFoundException('Plan not found');
     return { deleted: true };
   }
 
@@ -381,7 +385,7 @@ export class GymOpsService {
     const tenant = await this.tenantForAdmin(user, gymSlug);
     const name = input.name.trim();
     const phone = input.phone.trim();
-    const source = input.source.trim();
+    const source = input.source.trim() || 'Walk-in demo';
     const [trial] = await this.prisma.$transaction([
       this.prisma.trialLead.create({
         data: {
@@ -400,7 +404,7 @@ export class GymOpsService {
           gymId: tenant.id,
           name,
           phone,
-          source: source || 'Walk-in demo',
+          source,
           stage: 'demo',
           nextAction: 'Follow up trial',
         },
@@ -415,7 +419,12 @@ export class GymOpsService {
       where: { id, gymId: tenant.id },
     });
     if (!row) throw new NotFoundException('Trial not found');
-    await this.prisma.trialLead.delete({ where: { id } });
+    await this.prisma.$transaction([
+      this.prisma.trialLead.deleteMany({ where: { id, gymId: tenant.id } }),
+      this.prisma.crmLead.deleteMany({
+        where: { gymId: tenant.id, phone: row.phone },
+      }),
+    ]);
     return { deleted: true };
   }
 
@@ -523,7 +532,10 @@ export class GymOpsService {
         'Members are linked to this trainer plan. Remove or change assignments before deleting.',
       );
     }
-    await this.prisma.trainerMembershipPlan.delete({ where: { id: planId } });
+    const deleted = await this.prisma.trainerMembershipPlan.deleteMany({
+      where: { id: planId, gymId: tenant.id },
+    });
+    if (deleted.count === 0) throw new NotFoundException('Trainer plan not found');
     return { deleted: true };
   }
 
@@ -561,18 +573,20 @@ export class GymOpsService {
     input: { name?: string; status?: string },
   ) {
     const tenant = await this.tenantForAdmin(user, gymSlug);
+    const data = {
+      ...(input.name ? { name: input.name.trim() } : {}),
+      ...(input.status ? { status: input.status } : {}),
+    };
+    const updated = await this.prisma.branch.updateMany({
+      where: { id: branchId, gymId: tenant.id },
+      data,
+    });
+    if (updated.count === 0) throw new NotFoundException('Branch not found');
     const branch = await this.prisma.branch.findFirst({
       where: { id: branchId, gymId: tenant.id },
     });
     if (!branch) throw new NotFoundException('Branch not found');
-
-    return this.prisma.branch.update({
-      where: { id: branchId },
-      data: {
-        ...(input.name ? { name: input.name.trim() } : {}),
-        ...(input.status ? { status: input.status } : {}),
-      },
-    });
+    return branch;
   }
 
   async listBranchGrants(
@@ -788,10 +802,19 @@ export class GymOpsService {
     const tenant = await this.tenantForAdmin(user, gymSlug);
     const row = await this.prisma.crmLead.findFirst({
       where: { id, gymId: tenant.id },
-      select: { id: true },
+      select: { id: true, phone: true },
     });
     if (!row) throw new NotFoundException('CRM lead not found');
-    await this.prisma.crmLead.delete({ where: { id } });
+    await this.prisma.$transaction([
+      this.prisma.crmLead.deleteMany({ where: { id, gymId: tenant.id } }),
+      ...(row.phone
+        ? [
+            this.prisma.trialLead.deleteMany({
+              where: { gymId: tenant.id, phone: row.phone },
+            }),
+          ]
+        : []),
+    ]);
     return { deleted: true };
   }
 
@@ -809,14 +832,17 @@ export class GymOpsService {
     const phones = new Set(
       leads.map((l) => l.phone?.trim()).filter((p): p is string => Boolean(p)),
     );
-    const missing = trials.filter((t) => t.phone.trim() && !phones.has(t.phone.trim()));
+    const missing = trials.filter((t) => {
+      const phone = t.phone?.trim();
+      return Boolean(phone) && !phones.has(phone);
+    });
     if (missing.length === 0) return;
     await this.prisma.crmLead.createMany({
       data: missing.map((t) => ({
         gymId,
         name: t.name,
-        phone: t.phone.trim(),
-        source: t.source || 'Walk-in demo',
+        phone: t.phone!.trim(),
+        source: t.source?.trim() || 'Walk-in demo',
         stage: 'demo',
         nextAction: 'Follow up trial',
       })),
@@ -879,7 +905,10 @@ export class GymOpsService {
       select: { id: true },
     });
     if (!existing) throw new NotFoundException('Equipment not found');
-    await this.prisma.gymEquipment.delete({ where: { id } });
+    const deleted = await this.prisma.gymEquipment.deleteMany({
+      where: { id, gymId: tenant.id },
+    });
+    if (deleted.count === 0) throw new NotFoundException('Equipment not found');
     return { deleted: true };
   }
 
@@ -935,33 +964,38 @@ export class GymOpsService {
 
   async reports(user: AuthUserPayload, gymSlug: string) {
     const tenant = await this.tenantForAdmin(user, gymSlug);
-    const existing = await this.prisma.gymReportExport.findMany({
-      where: { gymId: tenant.id },
-      orderBy: { name: 'asc' },
-    });
-    if (existing.length > 0) return existing;
-    await this.prisma.gymReportExport.createMany({
-      data: [
-        {
-          gymId: tenant.id,
-          name: 'Attendance (daily)',
-          format: 'CSV',
-          lastRunLabel: 'Not run',
-        },
-        {
-          gymId: tenant.id,
-          name: 'Revenue summary',
-          format: 'PDF',
-          lastRunLabel: 'Not run',
-        },
-        {
-          gymId: tenant.id,
-          name: 'Trainer payroll',
-          format: 'CSV',
-          lastRunLabel: 'Not run',
-        },
-      ],
-    });
+    try {
+      await this.prisma.gymReportExport.createMany({
+        data: [
+          {
+            gymId: tenant.id,
+            name: 'Attendance (daily)',
+            format: 'CSV',
+            lastRunLabel: 'Not run',
+          },
+          {
+            gymId: tenant.id,
+            name: 'Revenue summary',
+            format: 'PDF',
+            lastRunLabel: 'Not run',
+          },
+          {
+            gymId: tenant.id,
+            name: 'Trainer payroll',
+            format: 'CSV',
+            lastRunLabel: 'Not run',
+          },
+        ],
+        skipDuplicates: true,
+      });
+    } catch (error) {
+      if (
+        !(error instanceof Prisma.PrismaClientKnownRequestError) ||
+        error.code !== 'P2002'
+      ) {
+        throw error;
+      }
+    }
     return this.prisma.gymReportExport.findMany({
       where: { gymId: tenant.id },
       orderBy: { name: 'asc' },
@@ -1386,7 +1420,10 @@ export class GymOpsService {
       select: { id: true },
     });
     if (!row) throw new NotFoundException('Expense not found');
-    await this.prisma.gymOtherExpense.delete({ where: { id } });
+    const deleted = await this.prisma.gymOtherExpense.deleteMany({
+      where: { id, gymId: tenant.id },
+    });
+    if (deleted.count === 0) throw new NotFoundException('Expense not found');
     return { deleted: true };
   }
 

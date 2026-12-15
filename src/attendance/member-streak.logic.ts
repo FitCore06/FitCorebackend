@@ -1,4 +1,4 @@
-const STREAK_TZ = 'Asia/Kolkata';
+export const STREAK_TZ = 'Asia/Kolkata';
 
 export const MISSED_TRAINING_DAYS_TO_BREAK = 3;
 

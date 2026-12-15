@@ -9,6 +9,7 @@ import { gymRole } from '../auth/guards/roles.guard.js';
 import { FitnessService } from '../fitness/fitness.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
+  STREAK_TZ,
   dayKeyInTz,
   memberStreakResult,
   restDaysFromWeeklyPlan,
@@ -40,8 +41,6 @@ function formatDate(iso: Date) {
     month: 'short',
   });
 }
-
-const STREAK_TZ = 'Asia/Kolkata';
 
 @Injectable()
 export class AttendanceService {

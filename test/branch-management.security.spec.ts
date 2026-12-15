@@ -32,6 +32,7 @@ describe('Stage 14: Multi-Branch Management & Authorization Policy', () => {
       findFirst: vi.fn(),
       create: vi.fn(),
       update: vi.fn(),
+      updateMany: vi.fn(),
     },
     userTenantRole: {
       count: vi.fn(),
@@ -84,19 +85,24 @@ describe('Stage 14: Multi-Branch Management & Authorization Policy', () => {
     });
 
     it('updates branch name and status within tenant', async () => {
-      prisma.branch.findFirst.mockResolvedValue({ id: 'branch-1', gymId: 'gym-a', name: 'Downtown', status: 'active' });
-      prisma.branch.update.mockResolvedValue({ id: 'branch-1', gymId: 'gym-a', name: 'Uptown', status: 'inactive' });
+      prisma.branch.updateMany.mockResolvedValue({ count: 1 });
+      prisma.branch.findFirst.mockResolvedValue({
+        id: 'branch-1',
+        gymId: 'gym-a',
+        name: 'Uptown',
+        status: 'inactive',
+      });
 
       const res = await service.updateBranch(ownerA, 'gym-a', 'branch-1', { name: 'Uptown', status: 'inactive' });
-      expect(prisma.branch.update).toHaveBeenCalledWith({
-        where: { id: 'branch-1' },
+      expect(prisma.branch.updateMany).toHaveBeenCalledWith({
+        where: { id: 'branch-1', gymId: 'gym-a' },
         data: { name: 'Uptown', status: 'inactive' },
       });
       expect(res.name).toBe('Uptown');
     });
 
     it('rejects updating branch belonging to another tenant', async () => {
-      prisma.branch.findFirst.mockResolvedValue(null);
+      prisma.branch.updateMany.mockResolvedValue({ count: 0 });
 
       await expect(
         service.updateBranch(ownerA, 'gym-a', 'branch-b', { name: 'Hacked' }),

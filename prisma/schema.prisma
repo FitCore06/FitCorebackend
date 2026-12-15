@@ -486,6 +486,7 @@ model GymReportExport {
 
   tenant Tenant @relation(fields: [gymId], references: [id], onDelete: Cascade)
 
+  @@unique([gymId, name])
   @@index([gymId])
   @@map("gym_report_exports")
 }
