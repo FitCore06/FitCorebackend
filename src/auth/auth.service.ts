@@ -448,6 +448,7 @@ export class AuthService {
         tenantRoles: {
           include: { tenant: true },
         },
+        platformUser: true,
       },
     });
 
@@ -472,6 +473,8 @@ export class AuthService {
       email: user.email,
       name: user.name,
       phone: user.phone,
+      platformRole:
+        user.platformUser?.role === 'ATHRA_HQ' ? 'ATHRA_HQ' : null,
       roles,
     };
   }

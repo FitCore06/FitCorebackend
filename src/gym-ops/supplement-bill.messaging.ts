@@ -14,7 +14,7 @@ export function normalizeIndianPhone(raw: string): string | null {
   return null;
 }
 
-async function sendWhatsAppCloudText(
+export async function sendWhatsAppCloudText(
   toDigits: string,
   body: string,
 ): Promise<{ ok: boolean; detail: string }> {

@@ -6,11 +6,14 @@ export const Role = {
 
 export type RoleValue = (typeof Role)[keyof typeof Role];
 
+export const PLATFORM_ROLE_HQ = 'ATHRA_HQ';
+
 export type AuthUserPayload = {
   id: string;
   email: string;
   name: string;
   phone?: string | null;
+  platformRole?: typeof PLATFORM_ROLE_HQ | null;
   roles: {
     gymId: string;
     gymSlug: string;

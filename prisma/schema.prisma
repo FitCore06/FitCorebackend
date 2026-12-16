@@ -76,6 +76,8 @@ model Tenant {
   registrationInvites    RegistrationInvite[]
   directoryProfile       GymDirectoryProfile?
   directoryReviews       GymDirectoryReview[]
+  athraPlan              AthraGymPlan?
+  promoConsent           GymPromoConsent?
 
   @@map("tenants")
 }
@@ -196,6 +198,8 @@ model User {
   streakChallengesReceived          MemberStreakChallenge[] @relation("StreakChallengeChallenged")
   streakChallengesWon               MemberStreakChallenge[] @relation("StreakChallengeWinner")
   streakChallengesCancelled         MemberStreakChallenge[] @relation("StreakChallengeCancelledBy")
+  platformUser                      PlatformUser?
+  platformCampaigns                 PlatformCampaign[]
 
   @@map("users")
 }
@@ -1389,4 +1393,63 @@ model RegistrationInvite {
   @@index([gymId])
   @@index([kind, usedAt])
   @@map("registration_invites")
+}
+
+model PlatformUser {
+  userId    String   @id @map("user_id")
+  role      String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("platform_users")
+}
+
+model AthraGymPlan {
+  gymId      String    @id @map("gym_id")
+  planStatus String    @default("trial") @map("plan_status")
+  startedAt  DateTime? @map("started_at")
+  paidAt     DateTime? @map("paid_at")
+  amountInr  Int?      @map("amount_inr")
+  renewsAt   DateTime? @map("renews_at")
+  notes      String?
+  razorpayOrderId   String?  @unique @map("razorpay_order_id")
+  razorpayPaymentId String?  @map("razorpay_payment_id")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+
+  tenant Tenant @relation(fields: [gymId], references: [id], onDelete: Cascade)
+
+  @@map("athra_gym_plans")
+}
+
+model GymPromoConsent {
+  gymId           String   @id @map("gym_id")
+  partnerPromosOk Boolean  @default(false) @map("partner_promos_ok")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  tenant Tenant @relation(fields: [gymId], references: [id], onDelete: Cascade)
+
+  @@map("gym_promo_consents")
+}
+
+model PlatformCampaign {
+  id              String    @id @default(uuid())
+  brandName       String    @map("brand_name")
+  title           String
+  body            String
+  ctaUrl          String?   @map("cta_url")
+  imageMimeType   String?   @map("image_mime_type")
+  imageData       String?   @map("image_data") @db.Text
+  audience        Json
+  gymIds          Json?     @map("gym_ids")
+  status          String
+  createdByUserId String    @map("created_by_user_id")
+  resultCounts    Json?     @map("result_counts")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  sentAt          DateTime? @map("sent_at")
+
+  createdBy User @relation(fields: [createdByUserId], references: [id], onDelete: Restrict)
+
+  @@index([createdAt])
+  @@map("platform_campaigns")
 }

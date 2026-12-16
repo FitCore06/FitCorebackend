@@ -34,6 +34,14 @@ export class NotificationsController {
     return this.notifications.listForUser(req.user);
   }
 
+  @Get('campaigns/:campaignId/image')
+  campaignImage(
+    @Req() req: AuthedRequest,
+    @Param('campaignId') campaignId: string,
+  ) {
+    return this.notifications.campaignImage(req.user, campaignId);
+  }
+
   @Post('devices')
   registerDevice(@Req() req: AuthedRequest, @Body() dto: RegisterDeviceDto) {
     return this.notifications.registerDevice(

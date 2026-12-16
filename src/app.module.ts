@@ -25,6 +25,7 @@ import { PrismaModule } from './prisma/prisma.module.js';
 import { SecurityModule } from './common/security/security.module.js';
 import { SupportModule } from './support/support.module.js';
 import { MemberAiModule } from './member-ai/member-ai.module.js';
+import { PlatformModule } from './platform/platform.module.js';
 
 @Module({
   imports: [
@@ -56,6 +57,7 @@ import { MemberAiModule } from './member-ai/member-ai.module.js';
     MonitoringModule,
     SupportModule,
     MemberAiModule,
+    PlatformModule,
   ],
   controllers: [HealthController],
 })

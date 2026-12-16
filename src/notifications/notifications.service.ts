@@ -97,6 +97,26 @@ export class NotificationsService {
     return { candidates: memberRoles.length, created: result.count };
   }
 
+  async campaignImage(user: AuthUserPayload, campaignId: string) {
+    const note = await this.prisma.gymNotification.findFirst({
+      where: {
+        userId: user.id,
+        actionType: 'platform_campaign',
+        resourceId: campaignId,
+      },
+      select: { id: true },
+    });
+    if (!note) return { dataUrl: null };
+    const campaign = await this.prisma.platformCampaign.findUnique({
+      where: { id: campaignId },
+      select: { imageMimeType: true, imageData: true },
+    });
+    if (!campaign?.imageData || !campaign.imageMimeType) return { dataUrl: null };
+    return {
+      dataUrl: `data:${campaign.imageMimeType};base64,${campaign.imageData}`,
+    };
+  }
+
   async markRead(user: AuthUserPayload, id: string) {
     const row = await this.prisma.gymNotification.findFirst({
       where: { id, userId: user.id },

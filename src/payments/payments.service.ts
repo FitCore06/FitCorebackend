@@ -712,7 +712,14 @@ export class PaymentsService {
       where: { providerOrderId: orderId },
       include: { member: true, tenant: true },
     });
-    if (!payment) return { ok: true, ignored: true, reason: 'payment_not_found' };
+    if (!payment) {
+      const planPaid = await this.markAthraPlanPaidByOrder(
+        orderId,
+        entity?.id ?? orderId,
+      );
+      if (planPaid) return planPaid;
+      return { ok: true, ignored: true, reason: 'payment_not_found' };
+    }
     if (payment.status === 'paid') return { ok: true, idempotent: true, paymentId: payment.id };
 
     await this.markRazorpayPaymentPaid(payment, entity?.id ?? orderId);
@@ -794,6 +801,170 @@ export class PaymentsService {
       status: 'paid',
       membershipRenewed: renewal.renewed,
     };
+  }
+
+  async createAthraPlanOrder(user: AuthUserPayload, gymSlug: string) {
+    const admin = gymRole(user, Role.GYM_ADMIN, gymSlug);
+    if (!admin) throw new ForbiddenException('Gym admin only');
+    const tenant = await this.prisma.tenant.findUnique({
+      where: { slug: gymSlug.toLowerCase() },
+    });
+    if (!tenant) throw new NotFoundException('Gym not found');
+
+    const plan = await this.prisma.athraGymPlan.findUnique({
+      where: { gymId: tenant.id },
+    });
+    const envAmount = Number(this.config.get<string>('ATHRA_GYM_PLAN_AMOUNT_INR') ?? '');
+    const amountInr =
+      plan?.amountInr && plan.amountInr > 0
+        ? plan.amountInr
+        : Number.isFinite(envAmount) && envAmount > 0
+          ? Math.round(envAmount)
+          : 0;
+    if (amountInr < 1) {
+      throw new BadRequestException(
+        'Athra plan amount is not set. Ask Athra HQ to set the amount, or set ATHRA_GYM_PLAN_AMOUNT_INR.',
+      );
+    }
+
+    const keyId = this.config.get<string>('RAZORPAY_KEY_ID')?.trim();
+    const keySecret = this.config.get<string>('RAZORPAY_KEY_SECRET')?.trim();
+    if (!keyId || !keySecret) {
+      throw new BadRequestException(
+        'Razorpay is not configured. Athra HQ can mark the plan paid after you pay offline.',
+      );
+    }
+
+    const receipt = `athra_${tenant.id.replace(/-/g, '').slice(0, 12)}`;
+    const auth = Buffer.from(`${keyId}:${keySecret}`).toString('base64');
+    const orderRes = await fetch('https://api.razorpay.com/v1/orders', {
+      method: 'POST',
+      headers: {
+        Authorization: `Basic ${auth}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        amount: amountInr * 100,
+        currency: 'INR',
+        receipt,
+        notes: {
+          athraPlanGymId: tenant.id,
+          gymSlug: tenant.slug,
+        },
+      }),
+    });
+    if (!orderRes.ok) {
+      const detail = await orderRes.text();
+      throw new BadRequestException(`Razorpay order failed: ${detail.slice(0, 200)}`);
+    }
+    const orderJson = (await orderRes.json()) as { id: string };
+    await this.prisma.athraGymPlan.upsert({
+      where: { gymId: tenant.id },
+      create: {
+        gymId: tenant.id,
+        planStatus: plan?.planStatus ?? 'trial',
+        amountInr,
+        razorpayOrderId: orderJson.id,
+      },
+      update: {
+        amountInr,
+        razorpayOrderId: orderJson.id,
+      },
+    });
+
+    return {
+      orderId: orderJson.id,
+      amount: amountInr * 100,
+      currency: 'INR',
+      keyId,
+      amountInr,
+    };
+  }
+
+  async verifyAthraPlanCheckout(
+    user: AuthUserPayload,
+    gymSlug: string,
+    dto: {
+      razorpayOrderId: string;
+      razorpayPaymentId: string;
+      razorpaySignature: string;
+    },
+  ) {
+    const admin = gymRole(user, Role.GYM_ADMIN, gymSlug);
+    if (!admin) throw new ForbiddenException('Gym admin only');
+    const secret = this.config.get<string>('RAZORPAY_KEY_SECRET')?.trim();
+    if (!secret) throw new BadRequestException('Razorpay not configured');
+
+    const tenant = await this.prisma.tenant.findUnique({
+      where: { slug: gymSlug.toLowerCase() },
+    });
+    if (!tenant) throw new NotFoundException('Gym not found');
+    const plan = await this.prisma.athraGymPlan.findUnique({
+      where: { gymId: tenant.id },
+    });
+    if (!plan || plan.razorpayOrderId !== dto.razorpayOrderId) {
+      throw new NotFoundException('Athra plan order not found');
+    }
+    if (plan.planStatus === 'paid' && plan.razorpayPaymentId === dto.razorpayPaymentId) {
+      return { ok: true, idempotent: true, gymId: tenant.id };
+    }
+
+    const valid = this.verifyRazorpayPaymentSignature(
+      dto.razorpayOrderId,
+      dto.razorpayPaymentId,
+      dto.razorpaySignature,
+      secret,
+    );
+    if (!valid) throw new BadRequestException('Invalid Razorpay signature');
+
+    await this.applyAthraPlanPaid(tenant.id, dto.razorpayPaymentId);
+    return { ok: true, gymId: tenant.id, status: 'paid' };
+  }
+
+  private async markAthraPlanPaidByOrder(orderId: string, providerRef: string) {
+    const plan = await this.prisma.athraGymPlan.findUnique({
+      where: { razorpayOrderId: orderId },
+    });
+    if (!plan) return null;
+    if (plan.planStatus === 'paid' && plan.razorpayPaymentId) {
+      return { ok: true, idempotent: true, gymId: plan.gymId };
+    }
+    await this.applyAthraPlanPaid(plan.gymId, providerRef);
+    return { ok: true, gymId: plan.gymId, status: 'paid', athraPlan: true };
+  }
+
+  private async applyAthraPlanPaid(gymId: string, providerRef: string) {
+    const now = new Date();
+    const existing = await this.prisma.athraGymPlan.findUnique({ where: { gymId } });
+    const renewsAt =
+      existing?.renewsAt && existing.renewsAt > now
+        ? existing.renewsAt
+        : new Date(now.getTime() + 30 * 24 * 60 * 60 * 1000);
+    await this.prisma.athraGymPlan.upsert({
+      where: { gymId },
+      create: {
+        gymId,
+        planStatus: 'paid',
+        paidAt: now,
+        startedAt: now,
+        renewsAt,
+        razorpayPaymentId: providerRef,
+      },
+      update: {
+        planStatus: 'paid',
+        paidAt: now,
+        renewsAt,
+        razorpayPaymentId: providerRef,
+      },
+    });
+    await this.prisma.auditLog.create({
+      data: {
+        gymId,
+        action: 'athra.plan.razorpay_captured',
+        resource: gymId,
+        meta: { providerRef },
+      },
+    });
   }
 
   private async markRazorpayPaymentPaid(

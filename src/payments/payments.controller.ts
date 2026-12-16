@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
@@ -19,6 +20,7 @@ import { CreateRefundDto } from './dto/create-refund.dto.js';
 import { MemberPaymentRequestDto } from './dto/member-payment-request.dto.js';
 import { RazorpayOrderDto } from './dto/razorpay-order.dto.js';
 import { RazorpayVerifyDto } from './dto/razorpay-verify.dto.js';
+import { AthraPlanVerifyDto } from './dto/athra-plan-verify.dto.js';
 import { UpdatePaymentStatusDto } from './dto/update-payment-status.dto.js';
 import { PaymentsService } from './payments.service.js';
 
@@ -90,6 +92,26 @@ export class PaymentsController {
   @ApiOperation({ summary: 'Verify Razorpay checkout signature and mark paid' })
   verifyRazorpay(@Req() req: AuthedRequest, @Body() dto: RazorpayVerifyDto) {
     return this.payments.verifyRazorpayCheckout(req.user, dto);
+  }
+
+  @Post('athra-plan/order')
+  @Roles(Role.GYM_ADMIN)
+  @ApiOperation({ summary: 'Create Razorpay order for the gym Athra plan' })
+  athraPlanOrder(@Req() req: AuthedRequest, @Query('gymSlug') gymSlug: string) {
+    if (!gymSlug?.trim()) throw new BadRequestException('gymSlug required');
+    return this.payments.createAthraPlanOrder(req.user, gymSlug.trim());
+  }
+
+  @Post('athra-plan/verify')
+  @Roles(Role.GYM_ADMIN)
+  @ApiOperation({ summary: 'Verify Athra plan Razorpay payment and mark gym paid' })
+  verifyAthraPlan(
+    @Req() req: AuthedRequest,
+    @Query('gymSlug') gymSlug: string,
+    @Body() dto: AthraPlanVerifyDto,
+  ) {
+    if (!gymSlug?.trim()) throw new BadRequestException('gymSlug required');
+    return this.payments.verifyAthraPlanCheckout(req.user, gymSlug.trim(), dto);
   }
 
   @Post(':id/refunds')

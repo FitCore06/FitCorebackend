@@ -28,6 +28,7 @@ import { UpdateCrmLeadDto } from './dto/update-crm-lead.dto.js';
 import { UpdateEquipmentDto } from './dto/update-equipment.dto.js';
 import { UpdatePaymentCollectionDto } from './dto/update-payment-collection.dto.js';
 import { UpdateBillingProfileDto } from './dto/update-billing-profile.dto.js';
+import { PatchGymPromoDto } from '../platform/platform.dto.js';
 import { GymOpsService } from './gym-ops.service.js';
 import { InvoicesService } from '../invoices/invoices.service.js';
 
@@ -508,6 +509,16 @@ export class GymOpsController {
     @Body() body: UpdatePaymentCollectionDto,
   ) {
     return this.ops.updatePaymentCollection(req.user, gymSlug, body);
+  }
+
+  @Patch('settings/promo')
+  @Roles(Role.GYM_ADMIN)
+  updatePromo(
+    @Req() req: AuthedRequest,
+    @Query('gymSlug') gymSlug: string,
+    @Body() body: PatchGymPromoDto,
+  ) {
+    return this.ops.updatePromoConsent(req.user, gymSlug, body.partnerPromosOk);
   }
 
   @Patch('settings/billing-profile')

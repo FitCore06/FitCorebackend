@@ -2122,7 +2122,7 @@ export class GymOpsService {
     const tenant = await this.tenantForAdmin(user, gymSlug);
     const gymId = tenant.id;
 
-    const [branches, roleCounts, owners, activeMemberships, membershipPlans] =
+    const [branches, roleCounts, owners, activeMemberships, membershipPlans, athraPlan, promo] =
       await Promise.all([
         this.prisma.branch.findMany({
           where: { gymId },
@@ -2145,6 +2145,8 @@ export class GymOpsService {
           where: { gymId, status: { in: ['active', 'trial'] } },
         }),
         this.prisma.gymMembershipPlan.count({ where: { gymId } }),
+        this.prisma.athraGymPlan.findUnique({ where: { gymId } }),
+        this.prisma.gymPromoConsent.findUnique({ where: { gymId } }),
       ]);
 
     const appPublicUrl = (
@@ -2172,7 +2174,39 @@ export class GymOpsService {
       adminWebUrl: appPublicUrl,
       paymentCollection: paymentCollectionFromTenant(tenant),
       billingProfile: billingProfileFromTenant(tenant),
+      partnerPromosOk: Boolean(promo?.partnerPromosOk),
+      athraPlan: {
+        planStatus: athraPlan?.planStatus ?? 'trial',
+        paidAt: athraPlan?.paidAt?.toISOString() ?? null,
+        amountInr: athraPlan?.amountInr ?? null,
+        renewsAt: athraPlan?.renewsAt?.toISOString() ?? null,
+        checkoutAmountInr: this.athraCheckoutAmount(athraPlan?.amountInr ?? null),
+        razorpayConfigured: Boolean(
+          this.config.get<string>('RAZORPAY_KEY_ID')?.trim() &&
+            this.config.get<string>('RAZORPAY_KEY_SECRET')?.trim(),
+        ),
+      },
     };
+  }
+
+  async updatePromoConsent(
+    user: AuthUserPayload,
+    gymSlug: string,
+    partnerPromosOk: boolean,
+  ) {
+    const tenant = await this.tenantForAdmin(user, gymSlug);
+    const consent = await this.prisma.gymPromoConsent.upsert({
+      where: { gymId: tenant.id },
+      create: { gymId: tenant.id, partnerPromosOk },
+      update: { partnerPromosOk },
+    });
+    return { gymId: tenant.id, partnerPromosOk: consent.partnerPromosOk };
+  }
+
+  private athraCheckoutAmount(planAmount: number | null) {
+    if (planAmount && planAmount > 0) return planAmount;
+    const envAmount = Number(this.config.get<string>('ATHRA_GYM_PLAN_AMOUNT_INR') ?? '');
+    return Number.isFinite(envAmount) && envAmount > 0 ? Math.round(envAmount) : null;
   }
 
   async updateBillingProfile(

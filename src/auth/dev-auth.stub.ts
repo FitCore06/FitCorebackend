@@ -33,6 +33,11 @@ const users: Record<
     phone: '+919900000004',
     role: 'TRAINER',
   },
+  'hq@athra.test': {
+    password: 'FitCore@123',
+    name: 'Athra HQ',
+    role: 'ATHRA_HQ',
+  },
 };
 
 const refreshStore = new Map<string, string>();
@@ -44,11 +49,22 @@ export function isDevAuthStubEnabled(): boolean {
 
 function userPayload(email: string): AuthUserPayload {
   const u = users[email];
+  if (u.role === 'ATHRA_HQ') {
+    return {
+      id: `dev-${email.split('@')[0]}`,
+      email,
+      name: u.name,
+      phone: u.phone,
+      platformRole: 'ATHRA_HQ',
+      roles: [],
+    };
+  }
   return {
     id: `dev-${email.split('@')[0]}`,
     email,
     name: u.name,
     phone: u.phone,
+    platformRole: null,
     roles: [
       {
         gymId: GYM_ID,
