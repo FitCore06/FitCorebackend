@@ -158,23 +158,28 @@ async function main() {
     usersByEmail[account.email] = { id: user.id };
   }
 
-  const hq = await prisma.user.upsert({
-    where: { email: 'hq@athra.test' },
-    create: {
-      email: 'hq@athra.test',
-      name: 'Athra HQ',
-      passwordHash,
-    },
-    update: {
-      name: 'Athra HQ',
-      passwordHash,
-    },
-  });
-  await prisma.platformUser.upsert({
-    where: { userId: hq.id },
-    create: { userId: hq.id, role: 'ATHRA_HQ' },
-    update: { role: 'ATHRA_HQ' },
-  });
+  const seedDemoHq =
+    process.env.NODE_ENV !== 'production' &&
+    process.env.SEED_DEMO_HQ !== 'false';
+  if (seedDemoHq) {
+    const hq = await prisma.user.upsert({
+      where: { email: 'hq@athra.test' },
+      create: {
+        email: 'hq@athra.test',
+        name: 'Athra HQ',
+        passwordHash,
+      },
+      update: {
+        name: 'Athra HQ',
+        passwordHash,
+      },
+    });
+    await prisma.platformUser.upsert({
+      where: { userId: hq.id },
+      create: { userId: hq.id, role: 'ATHRA_HQ' },
+      update: { role: 'ATHRA_HQ' },
+    });
+  }
 
   const member = usersByEmail['member@gym.test'];
   const newMember = usersByEmail['newmember@gym.test'];
@@ -761,7 +766,11 @@ async function main() {
   for (const a of accounts) {
     console.log(`  ${a.role.padEnd(10)} ${a.email}`);
   }
-  console.log(`  ${'ATHRA_HQ'.padEnd(10)} hq@athra.test`);
+  if (seedDemoHq) {
+    console.log(`  ${'ATHRA_HQ'.padEnd(10)} hq@athra.test`);
+  } else {
+    console.log('  ATHRA_HQ   skipped (production / SEED_DEMO_HQ=false). Use scripts/grant-athra-hq.mjs');
+  }
   if (process.env.NODE_ENV !== 'production') {
     console.log('  Registration invites (local signup only):');
     console.log(`    owner inviteToken: use on /signup owner tab`);
