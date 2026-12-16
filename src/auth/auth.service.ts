@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   Logger,
   NotFoundException,
@@ -132,6 +133,9 @@ export class AuthService {
     });
     if (!tenant) {
       throw new NotFoundException('Gym not found for this code');
+    }
+    if (tenant.status && tenant.status !== 'active') {
+      throw new ForbiddenException('This gym account is paused');
     }
 
     const passwordHash = await bcrypt.hash(dto.password, 12);
@@ -463,6 +467,7 @@ export class AuthService {
           gymId: r.gymId,
           gymSlug: r.tenant.slug,
           gymName: r.tenant.name,
+          gymStatus: r.tenant.status,
           role: r.role,
         },
       ];

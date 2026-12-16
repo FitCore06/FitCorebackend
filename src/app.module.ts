@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
+import { APP_INTERCEPTOR } from '@nestjs/core';
 import { ScheduleModule as NestCronModule } from '@nestjs/schedule';
+import { GymPauseInterceptor } from './common/gym-pause.interceptor.js';
 import { AssignmentsModule } from './assignments/assignments.module.js';
 import { AttendanceModule } from './attendance/attendance.module.js';
 import { BookingsModule } from './bookings/bookings.module.js';
@@ -60,5 +62,11 @@ import { PlatformModule } from './platform/platform.module.js';
     PlatformModule,
   ],
   controllers: [HealthController],
+  providers: [
+    {
+      provide: APP_INTERCEPTOR,
+      useClass: GymPauseInterceptor,
+    },
+  ],
 })
 export class AppModule {}

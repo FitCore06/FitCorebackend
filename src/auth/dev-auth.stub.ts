@@ -70,6 +70,7 @@ function userPayload(email: string): AuthUserPayload {
         gymId: GYM_ID,
         gymSlug: GYM_SLUG,
         gymName: GYM_NAME,
+        gymStatus: 'active',
         role: u.role,
       },
     ],

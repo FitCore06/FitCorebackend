@@ -107,6 +107,9 @@ export class RegistrationInviteService {
             'Gym invite code does not match the gym id in the request.',
           );
         }
+        if (tenant.status && tenant.status !== 'active') {
+          throw new ForbiddenException('This gym account is paused');
+        }
         return { gymId: tenant.id };
       }
       throw new NotFoundException(
@@ -124,6 +127,9 @@ export class RegistrationInviteService {
       if (!tenant) {
         throw new NotFoundException('Gym not found for this code');
       }
+      if (tenant.status && tenant.status !== 'active') {
+        throw new ForbiddenException('This gym account is paused');
+      }
       expectedGymId = tenant.id;
     } else {
       const tokenHash = this.hashToken(inviteToken.trim());
@@ -139,6 +145,18 @@ export class RegistrationInviteService {
         throw this.forbiddenForKind(REGISTRATION_INVITE_KIND.GYM_MEMBER);
       }
       expectedGymId = invite.gymId;
+    }
+
+    if (!expectedGymId) {
+      throw new NotFoundException('Gym not found for this code');
+    }
+
+    const gym = await this.prisma.tenant.findUnique({
+      where: { id: expectedGymId },
+      select: { status: true },
+    });
+    if (gym?.status && gym.status !== 'active') {
+      throw new ForbiddenException('This gym account is paused');
     }
 
     await this.consumeInvite(

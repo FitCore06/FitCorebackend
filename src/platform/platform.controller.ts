@@ -16,6 +16,7 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard.js';
 import { HqGuard } from './hq.guard.js';
 import {
   CampaignDraftDto,
+  PatchGymAccessDto,
   PatchGymPlanDto,
   PatchGymPromoDto,
   SendCampaignDto,
@@ -53,6 +54,15 @@ export class PlatformController {
     @Body() dto: PatchGymPlanDto,
   ) {
     return this.platform.patchPlan(req.user, gymId, dto);
+  }
+
+  @Patch('gyms/:gymId/access')
+  patchAccess(
+    @Req() req: AuthedRequest,
+    @Param('gymId') gymId: string,
+    @Body() dto: PatchGymAccessDto,
+  ) {
+    return this.platform.patchAccess(req.user, gymId, dto);
   }
 
   @Patch('gyms/:gymId/promo')

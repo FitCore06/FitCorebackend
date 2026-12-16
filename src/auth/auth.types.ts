@@ -18,6 +18,7 @@ export type AuthUserPayload = {
     gymId: string;
     gymSlug: string;
     gymName: string;
+    gymStatus?: string;
     role: string;
   }[];
 };

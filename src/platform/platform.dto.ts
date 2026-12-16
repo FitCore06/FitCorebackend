@@ -62,6 +62,11 @@ export class PatchGymPromoDto {
   partnerPromosOk!: boolean;
 }
 
+export class PatchGymAccessDto {
+  @IsBoolean()
+  paused!: boolean;
+}
+
 export class CampaignAudienceDto {
   @IsBoolean()
   owners!: boolean;

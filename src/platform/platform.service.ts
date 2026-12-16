@@ -23,6 +23,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import type {
   CampaignAudienceDto,
   CampaignDraftDto,
+  PatchGymAccessDto,
   PatchGymPlanDto,
   PatchGymPromoDto,
   SendCampaignDto,
@@ -165,6 +166,26 @@ export class PlatformService {
         meta: { planStatus: plan.planStatus, paidAt: plan.paidAt },
       });
       return serializePlan(plan);
+    });
+  }
+
+  patchAccess(user: AuthUserPayload, gymId: string, dto: PatchGymAccessDto) {
+    return withRlsBypass(this.prisma, async (tx) => {
+      await this.requireGym(tx, gymId);
+      const status = dto.paused ? 'paused' : 'active';
+      const tenant = await tx.tenant.update({
+        where: { id: gymId },
+        data: { status },
+        select: { id: true, status: true },
+      });
+      await this.audit.log({
+        userId: user.id,
+        gymId,
+        action: dto.paused ? 'platform.gym.pause' : 'platform.gym.resume',
+        resource: gymId,
+        meta: { status: tenant.status },
+      });
+      return { gymId: tenant.id, status: tenant.status };
     });
   }
 
@@ -483,7 +504,9 @@ export class PlatformService {
       where: selected.length ? { id: { in: selected } } : undefined,
       include: { promoConsent: true },
     });
-    const opted = tenants.filter((row) => row.promoConsent?.partnerPromosOk);
+    const opted = tenants.filter(
+      (row) => row.promoConsent?.partnerPromosOk && row.status === 'active',
+    );
     const skippedNoConsent = tenants.length - opted.length;
     const gymIds = opted.map((row) => row.id);
     const empty: AudienceTarget = {
