@@ -22,15 +22,20 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
       - name: Dependency audit (high+)
         run: npm ci && npm run audit:deps
 
+      # GitHub-hosted runners are linux/amd64. Do not pull Docker Hub images here.
       # GitHub-hosted runners often hit Neon P1001 on direct endpoints; migrate on the Oracle VM instead.
-      - name: Build linux bundle (Docker)
+      - name: Build linux bundle
         run: |
-          docker run --rm --platform linux/amd64 \
-            -v "$PWD:/app" -w /app node:22-bookworm \
-            bash -ec 'npm ci && npm run build && npm prune --omit=dev'
+          npm run build
+          npm prune --omit=dev
           tar -czf athra-api-linux-amd64.tar.gz dist node_modules package.json package-lock.json prisma scripts/normalize-database-url.mjs
 
       - name: Prepare Oracle SSH key

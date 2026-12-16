@@ -155,7 +155,10 @@ export class RegistrationInviteService {
       where: { id: expectedGymId },
       select: { status: true },
     });
-    if (gym?.status && gym.status !== 'active') {
+    if (!gym) {
+      throw new NotFoundException('Gym not found for this code');
+    }
+    if (gym.status && gym.status !== 'active') {
       throw new ForbiddenException('This gym account is paused');
     }
 
